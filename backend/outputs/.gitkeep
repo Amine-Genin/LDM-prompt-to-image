@@ -1,0 +1,2 @@
+# Ce dossier stocke les images générées, les grilles comparatives, metrics.json et metrics.csv.
+# Il est conçu pour être partagé entre la machine GPU (RTX 4090 Ti) et la machine de développement UI.

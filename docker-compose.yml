@@ -1,0 +1,38 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ldm-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - LDM_MODEL_ID=${LDM_MODEL_ID:-runwayml/stable-diffusion-v1-5}
+      - LDM_DEVICE=${LDM_DEVICE:-auto}
+      - HF_TOKEN=${HF_TOKEN:-}
+      - CORS_ORIGINS=http://localhost:5173,http://localhost:3000,http://localhost:8080
+    volumes:
+      - ./backend/outputs:/app/outputs
+      - hf_cache:/root/.cache/huggingface
+    # Sur la machine GPU (NVIDIA RTX 4090 Ti + NVIDIA Container Toolkit),
+    # décommentez le bloc `deploy` ci-dessous pour exposer le GPU au conteneur :
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ldm-frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+
+volumes:
+  hf_cache:
