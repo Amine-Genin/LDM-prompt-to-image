@@ -17,6 +17,10 @@ export default defineConfig({
         target: backendTarget,
         changeOrigin: true,
       },
+      "/lora_weights": {
+        target: backendTarget,
+        changeOrigin: true,
+      },
     },
   },
 });

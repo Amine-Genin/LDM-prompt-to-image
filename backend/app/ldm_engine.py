@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import os
 import threading
@@ -28,6 +29,9 @@ from app.schemas import (
     GenerateResponse,
     LatentEvolutionResponse,
     LatentStepSnapshot,
+    LoraCompareResponse,
+    LoraModelInfo,
+    LoraTrainingMetricsResponse,
     SchedulerInfo,
     SchedulerName,
 )
@@ -98,12 +102,22 @@ class LDMEngine:
         self.model_id = model_id or os.getenv("LDM_MODEL_ID", "runwayml/stable-diffusion-v1-5")
         self.hf_token = os.getenv("HF_TOKEN") or None
         default_outputs = Path(__file__).resolve().parent.parent / "outputs"
+        default_lora_dir = Path(__file__).resolve().parent.parent / "lora_weights"
         self.outputs_dir = Path(outputs_dir or os.getenv("OUTPUTS_DIR", str(default_outputs))).resolve()
+        self.lora_weights_dir = Path(os.getenv("LORA_WEIGHTS_DIR", str(default_lora_dir))).resolve()
         self.generated_dir = self.outputs_dir / "generated"
         self.latent_dir = self.outputs_dir / "latent"
         self.experiments_dir = self.outputs_dir / "experiments"
+        self.lora_comparisons_dir = self.outputs_dir / "lora_comparisons"
 
-        for directory in (self.outputs_dir, self.generated_dir, self.latent_dir, self.experiments_dir):
+        for directory in (
+            self.outputs_dir,
+            self.lora_weights_dir,
+            self.generated_dir,
+            self.latent_dir,
+            self.experiments_dir,
+            self.lora_comparisons_dir,
+        ):
             directory.mkdir(parents=True, exist_ok=True)
 
         requested_device = (force_device or os.getenv("LDM_DEVICE", "auto")).lower()
@@ -117,6 +131,7 @@ class LDMEngine:
         self.dtype = torch.float16 if self.device == "cuda" else torch.float32
         self._pipe: Optional[StableDiffusionPipeline] = None
         self._base_scheduler_config: Optional[dict[str, Any]] = None
+        self._active_lora_name: Optional[str] = None
         self._lock = threading.Lock()
 
     @property
@@ -259,6 +274,8 @@ class LDMEngine:
         width: int,
         height: int,
         seed: Optional[int],
+        lora_name: Optional[str] = None,
+        lora_scale: float = 0.85,
         save_dir: Optional[Path] = None,
         filename_prefix: str = "gen",
     ) -> tuple[Image.Image, GenerateResponse]:
@@ -269,20 +286,29 @@ class LDMEngine:
         with self._lock:
             pipe = self.ensure_loaded()
             self._set_scheduler(pipe, scheduler)
+            if lora_name:
+                self._load_lora_unlocked(pipe, lora_name)
+            else:
+                self._unload_lora_unlocked(pipe)
+
             generator = self._make_generator(effective_seed)
             self._reset_vram_stats()
 
+            call_kwargs: dict[str, Any] = {
+                "prompt": prompt,
+                "negative_prompt": negative_prompt or None,
+                "num_inference_steps": num_inference_steps,
+                "guidance_scale": guidance_scale,
+                "width": width,
+                "height": height,
+                "generator": generator,
+            }
+            if lora_name:
+                call_kwargs["cross_attention_kwargs"] = {"scale": float(lora_scale)}
+
             start = time.perf_counter()
             with torch.inference_mode():
-                result = pipe(
-                    prompt=prompt,
-                    negative_prompt=negative_prompt or None,
-                    num_inference_steps=num_inference_steps,
-                    guidance_scale=guidance_scale,
-                    width=width,
-                    height=height,
-                    generator=generator,
-                )
+                result = pipe(**call_kwargs)
             if self.device == "cuda":
                 torch.cuda.synchronize()
             elapsed = time.perf_counter() - start
@@ -488,5 +514,238 @@ class LDMEngine:
             y=0.98,
         )
         plt.tight_layout(rect=[0.02, 0.01, 0.99, 0.93])
+        fig.savefig(output_path, facecolor=fig.get_facecolor())
+        plt.close(fig)
+
+    # ------------------------------------------------------------------
+    # LoRA Management & Avant / Après Comparison
+    # ------------------------------------------------------------------
+    def _resolve_lora_dir(self, lora_name: str) -> Path:
+        if not lora_name or "/" in lora_name or "\\" in lora_name or ".." in lora_name:
+            raise ValueError(f"Nom d'adaptateur LoRA invalide : '{lora_name}'.")
+        lora_dir = (self.lora_weights_dir / lora_name).resolve()
+        if lora_dir.parent != self.lora_weights_dir or not lora_dir.exists() or not lora_dir.is_dir():
+            raise FileNotFoundError(f"Adaptateur LoRA introuvable : '{lora_name}' dans {self.lora_weights_dir}.")
+        return lora_dir
+
+    @staticmethod
+    def _find_lora_weights_file(lora_dir: Path) -> Optional[Path]:
+        for pattern in ("*.safetensors", "*.bin", "*.pt"):
+            matches = sorted(lora_dir.glob(pattern))
+            if matches:
+                return matches[0]
+        return None
+
+    def _load_lora_unlocked(self, pipe: StableDiffusionPipeline, lora_name: str) -> None:
+        if self._active_lora_name == lora_name:
+            return
+        self._unload_lora_unlocked(pipe)
+        lora_dir = self._resolve_lora_dir(lora_name)
+        weights_file = self._find_lora_weights_file(lora_dir)
+        if weights_file is None:
+            raise FileNotFoundError(f"Aucun fichier .safetensors trouvé dans {lora_dir}.")
+        logger.info("Loading LoRA weights '%s' from %s", lora_name, weights_file)
+        pipe.load_lora_weights(str(lora_dir), weight_name=weights_file.name)
+        self._active_lora_name = lora_name
+
+    def _unload_lora_unlocked(self, pipe: StableDiffusionPipeline) -> None:
+        if self._active_lora_name is not None:
+            logger.info("Unloading active LoRA weights '%s'", self._active_lora_name)
+            try:
+                pipe.unload_lora_weights()
+            except Exception as exc:
+                logger.warning("unload_lora_weights warning: %s", exc)
+            self._active_lora_name = None
+
+    def list_lora_models(self) -> list[LoraModelInfo]:
+        """List available LoRA adapters in backend/lora_weights/ without loading the SD pipeline."""
+        self.lora_weights_dir.mkdir(parents=True, exist_ok=True)
+        models: list[LoraModelInfo] = []
+
+        for entry in sorted(self.lora_weights_dir.iterdir(), key=lambda p: p.name.lower()):
+            if not entry.is_dir():
+                continue
+            weights_file = self._find_lora_weights_file(entry)
+            metrics_path = entry / "training_loss.json"
+            if weights_file is None and not metrics_path.exists():
+                continue
+
+            meta: dict[str, Any] = {}
+            has_metrics = False
+            if metrics_path.exists():
+                try:
+                    meta = json.loads(metrics_path.read_text(encoding="utf-8"))
+                    has_metrics = True
+                except Exception:
+                    meta = {}
+
+            models.append(
+                LoraModelInfo(
+                    name=entry.name,
+                    weights_file=weights_file.name if weights_file else "missing.safetensors",
+                    has_training_metrics=has_metrics,
+                    model_id=meta.get("model_id"),
+                    num_images=meta.get("num_images"),
+                    rank=meta.get("rank"),
+                    lora_alpha=meta.get("lora_alpha"),
+                    max_train_steps=meta.get("max_train_steps"),
+                    training_time_sec=meta.get("training_time_sec"),
+                    final_loss=meta.get("final_loss"),
+                    created_at=meta.get("created_at"),
+                )
+            )
+        return models
+
+    def get_lora_training_metrics(self, lora_name: str) -> LoraTrainingMetricsResponse:
+        lora_dir = self._resolve_lora_dir(lora_name)
+        metrics_path = lora_dir / "training_loss.json"
+        if not metrics_path.exists():
+            raise FileNotFoundError(
+                f"Aucun historique training_loss.json trouvé pour l'adaptateur '{lora_name}'."
+            )
+        raw = json.loads(metrics_path.read_text(encoding="utf-8"))
+        curve_path = lora_dir / "training_loss_curve.png"
+        if curve_path.exists():
+            raw["loss_curve_url"] = f"/lora_weights/{lora_name}/training_loss_curve.png"
+        return LoraTrainingMetricsResponse.model_validate(raw)
+
+    def compare_base_vs_lora(
+        self,
+        *,
+        lora_name: str,
+        lora_scale: float,
+        prompt: str,
+        negative_prompt: str,
+        scheduler: SchedulerName,
+        num_inference_steps: int,
+        guidance_scale: float,
+        width: int,
+        height: int,
+        seed: int,
+    ) -> LoraCompareResponse:
+        """
+        Generate side-by-side images with the exact same prompt and seed:
+        1) Base LDM (LoRA unloaded)
+        2) Fine-tuned LDM + LoRA (loaded with lora_scale)
+        Saves both images + a side-by-side Matplotlib figure in backend/outputs/lora_comparisons/.
+        """
+        self._resolve_lora_dir(lora_name)
+
+        timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+        comparison_id = f"lora_cmp_{timestamp}_{uuid.uuid4().hex[:6]}"
+        cmp_dir = self.lora_comparisons_dir / comparison_id
+        cmp_dir.mkdir(parents=True, exist_ok=True)
+
+        # 1. Base model (Avant LoRA)
+        base_img, base_res = self.generate_image(
+            prompt=prompt,
+            negative_prompt=negative_prompt,
+            scheduler=scheduler,
+            num_inference_steps=num_inference_steps,
+            guidance_scale=guidance_scale,
+            width=width,
+            height=height,
+            seed=seed,
+            lora_name=None,
+            save_dir=cmp_dir,
+            filename_prefix="01_base_avant_lora",
+        )
+
+        # 2. Fine-tuned model (Après LoRA)
+        lora_img, lora_res = self.generate_image(
+            prompt=prompt,
+            negative_prompt=negative_prompt,
+            scheduler=scheduler,
+            num_inference_steps=num_inference_steps,
+            guidance_scale=guidance_scale,
+            width=width,
+            height=height,
+            seed=seed,
+            lora_name=lora_name,
+            lora_scale=lora_scale,
+            save_dir=cmp_dir,
+            filename_prefix=f"02_lora_{lora_name}",
+        )
+
+        grid_path = cmp_dir / "comparison_avant_apres.png"
+        self._render_lora_comparison_grid(
+            base_img=base_img,
+            lora_img=lora_img,
+            lora_name=lora_name,
+            lora_scale=lora_scale,
+            seed=seed,
+            scheduler=scheduler,
+            base_time=base_res.inference_time_sec,
+            lora_time=lora_res.inference_time_sec,
+            output_path=grid_path,
+        )
+
+        return LoraCompareResponse(
+            comparison_id=comparison_id,
+            lora_name=lora_name,
+            lora_scale=lora_scale,
+            prompt=prompt,
+            negative_prompt=negative_prompt,
+            scheduler=scheduler,
+            num_inference_steps=num_inference_steps,
+            guidance_scale=guidance_scale,
+            width=width,
+            height=height,
+            seed=seed,
+            base_image_url=base_res.image_url,
+            lora_image_url=lora_res.image_url,
+            comparison_grid_url=self.to_output_url(grid_path),
+            base_inference_time_sec=base_res.inference_time_sec,
+            lora_inference_time_sec=lora_res.inference_time_sec,
+            base_vram_peak_mb=base_res.vram_peak_mb,
+            lora_vram_peak_mb=lora_res.vram_peak_mb,
+            device=self.device,
+            model_id=self.model_id,
+            created_at=datetime.now(timezone.utc).isoformat(),
+        )
+
+    @staticmethod
+    def _render_lora_comparison_grid(
+        *,
+        base_img: Image.Image,
+        lora_img: Image.Image,
+        lora_name: str,
+        lora_scale: float,
+        seed: int,
+        scheduler: str,
+        base_time: float,
+        lora_time: float,
+        output_path: Path,
+    ) -> None:
+        fig, axes = plt.subplots(1, 2, figsize=(9.6, 5.2), dpi=160)
+        fig.patch.set_facecolor("#0f172a")
+
+        panels = [
+            (axes[0], base_img, "Avant spécialisation (LDM de base)", f"Latence : {base_time:.2f}s  |  LoRA : désactivé"),
+            (
+                axes[1],
+                lora_img,
+                f"Après spécialisation (LDM + LoRA : {lora_name})",
+                f"Latence : {lora_time:.2f}s  |  lora_scale = {lora_scale:.2f}",
+            ),
+        ]
+
+        for ax, img, title, xlabel in panels:
+            ax.imshow(img)
+            ax.set_title(title, color="#f8fafc", fontsize=11, fontweight="bold", pad=8)
+            ax.set_xlabel(xlabel, color="#94a3b8", fontsize=9.5, labelpad=6)
+            ax.set_xticks([])
+            ax.set_yticks([])
+            for spine in ax.spines.values():
+                spine.set_edgecolor("#334155")
+
+        fig.suptitle(
+            f"Comparaison Avant / Après Fine-Tuning LoRA  |  Seed={seed}  |  Scheduler={scheduler}",
+            color="#e2e8f0",
+            fontsize=12,
+            fontweight="bold",
+            y=0.98,
+        )
+        plt.tight_layout(rect=[0.01, 0.02, 0.99, 0.92])
         fig.savefig(output_path, facecolor=fig.get_facecolor())
         plt.close(fig)

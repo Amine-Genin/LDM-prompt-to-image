@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
-import { Cpu, FlaskConical, RefreshCw, Sparkles, Wifi, WifiOff } from "lucide-react";
+import { Cpu, FlaskConical, GitCompare, RefreshCw, Sparkles, Wifi, WifiOff } from "lucide-react";
 import GeneratorTab from "./components/GeneratorTab.jsx";
 import ExperimentsTab from "./components/ExperimentsTab.jsx";
+import LoraTab from "./components/LoraTab.jsx";
 import { fetchHealth, fetchSchedulers } from "./services/api.js";
 
 const DEFAULT_SCHEDULERS = [
@@ -118,7 +119,7 @@ export default function App() {
         </div>
 
         {/* Tab Navigation */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex gap-2 pb-3">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap gap-2 pb-3">
           <button
             type="button"
             onClick={() => setActiveTab("generator")}
@@ -144,16 +145,27 @@ export default function App() {
             <FlaskConical className="w-4 h-4" />
             Étude Expérimentale & Espace Latent
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("lora")}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition ${
+              activeTab === "lora"
+                ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/25"
+                : "bg-slate-800/70 text-slate-300 hover:bg-slate-800 hover:text-white"
+            }`}
+          >
+            <GitCompare className="w-4 h-4" />
+            Fine-tuning LoRA (Avant / Après)
+          </button>
         </div>
       </header>
 
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {activeTab === "generator" ? (
-          <GeneratorTab schedulers={schedulers} health={health} />
-        ) : (
-          <ExperimentsTab schedulers={schedulers} health={health} />
-        )}
+        {activeTab === "generator" && <GeneratorTab schedulers={schedulers} health={health} />}
+        {activeTab === "experiments" && <ExperimentsTab schedulers={schedulers} health={health} />}
+        {activeTab === "lora" && <LoraTab schedulers={schedulers} health={health} />}
       </main>
 
       {/* Footer */}

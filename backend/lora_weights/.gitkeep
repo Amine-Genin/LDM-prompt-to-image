@@ -1,0 +1,2 @@
+# Ce dossier stocke les adaptateurs LoRA entraînés (.safetensors), training_loss.json et training_loss_curve.png.
+# Exemple : backend/lora_weights/zellige_lora_r8/pytorch_lora_weights.safetensors

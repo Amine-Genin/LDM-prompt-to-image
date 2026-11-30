@@ -67,3 +67,18 @@ export function fetchExperimentResults(runId = null) {
   const query = runId ? `?run_id=${encodeURIComponent(runId)}` : "";
   return requestJson(`/api/experiments/results${query}`);
 }
+
+export function fetchLoraModels() {
+  return requestJson("/api/lora/models");
+}
+
+export function compareLora(payload) {
+  return requestJson("/api/lora/compare", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchLoraTrainingMetrics(loraName) {
+  return requestJson(`/api/lora/training-metrics/${encodeURIComponent(loraName)}`);
+}

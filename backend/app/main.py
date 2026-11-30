@@ -20,6 +20,10 @@ from app.schemas import (
     HealthResponse,
     LatentEvolutionRequest,
     LatentEvolutionResponse,
+    LoraCompareRequest,
+    LoraCompareResponse,
+    LoraModelsResponse,
+    LoraTrainingMetricsResponse,
     SchedulersResponse,
 )
 
@@ -54,8 +58,9 @@ app.add_middleware(
 engine = LDMEngine()
 experiment_runner = ExperimentRunner(engine)
 
-# Mount outputs folder so generated images, grids, metrics.json and metrics.csv are directly accessible
+# Mount outputs and lora_weights folders so generated images, grids, metrics and loss curves are directly accessible
 app.mount("/outputs", StaticFiles(directory=str(engine.outputs_dir)), name="outputs")
+app.mount("/lora_weights", StaticFiles(directory=str(engine.lora_weights_dir)), name="lora_weights")
 
 
 @app.get("/api/health", response_model=HealthResponse, tags=["System"])
@@ -89,6 +94,8 @@ def generate_image(payload: GenerateRequest) -> GenerateResponse:
             width=payload.width,
             height=payload.height,
             seed=payload.seed,
+            lora_name=payload.lora_name,
+            lora_scale=payload.lora_scale,
         )
         return response
     except ValueError as exc:
@@ -135,3 +142,45 @@ def get_experiment_results(
     run_id: Optional[str] = Query(default=None, description="Optional run_id to load; defaults to latest run."),
 ) -> ExperimentResultsResponse:
     return experiment_runner.load_saved_results(run_id=run_id)
+
+
+@app.get("/api/lora/models", response_model=LoraModelsResponse, tags=["LoRA"])
+def list_lora_models() -> LoraModelsResponse:
+    return LoraModelsResponse(models=engine.list_lora_models())
+
+
+@app.post("/api/lora/compare", response_model=LoraCompareResponse, tags=["LoRA"])
+def compare_lora(payload: LoraCompareRequest) -> LoraCompareResponse:
+    try:
+        return engine.compare_base_vs_lora(
+            lora_name=payload.lora_name,
+            lora_scale=payload.lora_scale,
+            prompt=payload.prompt,
+            negative_prompt=payload.negative_prompt,
+            scheduler=payload.scheduler,
+            num_inference_steps=payload.num_inference_steps,
+            guidance_scale=payload.guidance_scale,
+            width=payload.width,
+            height=payload.height,
+            seed=payload.seed,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logging.exception("Error during LoRA Avant/Après comparison")
+        raise HTTPException(status_code=500, detail=f"Erreur lors de la comparaison LoRA : {exc}") from exc
+
+
+@app.get("/api/lora/training-metrics/{lora_name}", response_model=LoraTrainingMetricsResponse, tags=["LoRA"])
+def get_lora_training_metrics(lora_name: str) -> LoraTrainingMetricsResponse:
+    try:
+        return engine.get_lora_training_metrics(lora_name)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logging.exception("Error loading LoRA training metrics")
+        raise HTTPException(status_code=500, detail=f"Erreur lors de la lecture des métriques LoRA : {exc}") from exc

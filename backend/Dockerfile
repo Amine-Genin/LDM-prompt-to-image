@@ -22,7 +22,7 @@ RUN pip install --upgrade pip && \
     pip install --extra-index-url https://download.pytorch.org/whl/cu121 -r requirements.txt
 
 COPY app ./app
-RUN mkdir -p /app/outputs
+RUN mkdir -p /app/outputs /app/lora_weights /app/datasets
 
 EXPOSE 8000
 
