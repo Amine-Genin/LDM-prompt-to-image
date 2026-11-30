@@ -18,9 +18,11 @@ ldm-prompt-to-image/
 │   │   ├── schemas.py           # Schémas Pydantic v2 (requêtes & réponses typées)
 │   │   ├── ldm_engine.py        # Pipeline LDM pré-entraîné, schedulers, extraction latente & LoRA
 │   │   ├── experiments.py       # Benchmarks automatisés (schedulers, CFG, résolution, latent) + CLI
-│   │   └── lora_trainer.py      # Script d'entraînement LoRA (peft + diffusers + accelerate) + courbe loss
+│   │   ├── lora_trainer.py      # Script d'entraînement LoRA (peft + diffusers + accelerate) + courbe loss
+│   │   └── fetch_dataset_images.py # Peuplement automatique du dataset zellige_m2i (40 images 512×512)
 │   ├── datasets/
-│   │   └── sample_domain/       # Exemple metadata.jsonl + verify_dataset.py (30–50 images ciblées)
+│   │   ├── sample_domain/       # Exemple metadata.jsonl + verify_dataset.py
+│   │   └── zellige_m2i/         # Dataset prêt à l'emploi (40 images RGB 512×512 + metadata.jsonl)
 │   ├── lora_weights/            # Poids LoRA (.safetensors), training_loss.json & courbes PNG
 │   ├── outputs/                 # Images générées, grilles Matplotlib, comparatifs LoRA, metrics.json/CSV
 │   ├── .env.example
@@ -129,9 +131,20 @@ Le moteur `LDMEngine` utilise un **chargement paresseux (*lazy loading*)** : le 
 
 Le module LoRA (*Low-Rank Adaptation*, Hu et al.) injecte des matrices de rang faible (`r=4` ou `r=8`, `lora_alpha=16`) sur les projections d'attention du U-Net (`to_q`, `to_k`, `to_v`, `to_out.0`) tout en gelant le VAE et l'encodeur CLIP. Les poids résultants ne pèsent que **quelques mégaoctets** (`.safetensors`), ce qui rend le partage en binôme immédiat.
 
-### Étape 1 — Préparer le petit dataset ciblé (30 à 50 images)
-1. Rassemblez **30 à 50 images** cohérentes (ex. architecture marocaine/zellige, style artistique précis, imagerie médicale ou objet spécifique), idéalement en `512×512` (le script effectue automatiquement un *center-crop* + redimensionnement `512×512` si nécessaire).
-2. Placez les images dans `backend/datasets/mon_domaine/` et créez `metadata.jsonl` en suivant l'exemple fourni dans `backend/datasets/sample_domain/metadata.jsonl` :
+### Étape 1 — Préparer (ou peupler automatiquement) le dataset ciblé (30 à 50 images)
+1. **Option automatique (recommandée)** : générez ou récupérez 40 images `512×512` RGB + `metadata.jsonl` dans `backend/datasets/zellige_m2i/` :
+   ```bash
+   cd backend
+   # Mode auto (téléchargement Wikimedia + repli automatique sur motifs zellige procéduraux)
+   python -m app.fetch_dataset_images --mode auto --num_images 40
+
+   # Mode 100 % hors-ligne (motifs géométriques marocains procéduraux)
+   python -m app.fetch_dataset_images --mode procedural --num_images 40
+
+   # Mode synthétique sur GPU RTX (génération via Stable Diffusion)
+   python -m app.fetch_dataset_images --mode synthetic --num_images 40
+   ```
+2. **Option manuelle** : placez 30 à 50 images cohérentes dans `backend/datasets/mon_domaine/` avec un fichier `metadata.jsonl` (exemple dans `backend/datasets/sample_domain/metadata.jsonl`) :
    ```json
    {"file_name": "img01.png", "text": "a photo of <sks> moroccan zellige geometric mosaic tilework, vibrant cobalt blue"}
    {"file_name": "img02.png", "text": "a photo of <sks> moroccan zellige courtyard fountain arch, warm sunlight"}
@@ -139,7 +152,7 @@ Le module LoRA (*Low-Rank Adaptation*, Hu et al.) injecte des matrices de rang f
    > **Conseil :** utilisez un token rare (ex. `<sks>`) dans chaque légende pour ancrer le domaine appris lors de l'inférence.
 3. Validez le dataset avant l'entraînement :
    ```bash
-   python backend/datasets/sample_domain/verify_dataset.py --dataset_dir backend/datasets/mon_domaine
+   python datasets/sample_domain/verify_dataset.py --dataset_dir datasets/zellige_m2i
    ```
 
 ### Étape 2 — Lancer le fine-tuning LoRA sur la RTX 4090 Ti (Membre B)
@@ -147,8 +160,8 @@ Sur la machine équipée du GPU NVIDIA RTX 4090 Ti :
 ```bash
 cd backend
 python -m app.lora_trainer \
-  --dataset_dir datasets/mon_domaine \
-  --output_dir lora_weights/zellige_lora_r8 \
+  --dataset_dir datasets/zellige_m2i \
+  --output_dir lora_weights/zellige_m2i_r8 \
   --steps 500 \
   --rank 8 \
   --lora_alpha 16 \
@@ -157,16 +170,16 @@ python -m app.lora_trainer \
   --grad_accum 4 \
   --mixed_precision fp16
 ```
-À la fin de l'entraînement (~2 à 4 minutes sur RTX 4090 Ti pour 500 étapes), le dossier `backend/lora_weights/zellige_lora_r8/` contient :
+À la fin de l'entraînement (~2 à 4 minutes sur RTX 4090 Ti pour 500 étapes), le dossier `backend/lora_weights/zellige_m2i_r8/` contient :
 - `pytorch_lora_weights.safetensors` (~3–6 Mo),
 - `training_loss.json` (métadonnées + historique complet de la loss MSE et EMA),
 - `training_loss_curve.png` (figure Matplotlib prête pour le rapport).
 
 ### Étape 3 — Récupérer `lora_weights/` et présenter la démo Avant / Après (Membre A)
-1. Le Membre B partage le dossier léger `backend/lora_weights/zellige_lora_r8/` (via Git, zip ou clé USB).
+1. Le Membre B partage le dossier léger `backend/lora_weights/zellige_m2i_r8/` (via Git, zip ou clé USB).
 2. Le Membre A le copie dans son répertoire local `backend/lora_weights/`.
 3. Dans l'interface React, ouvrez le **3e onglet « Fine-tuning LoRA (Avant / Après) »** :
-   - Sélectionnez `zellige_lora_r8` dans la liste (`GET /api/lora/models`) : la courbe de convergence et les métriques (nombre d'images, rang `r`, steps, temps d'entraînement, loss finale) s'affichent immédiatement sans charger le modèle SD.
+   - Sélectionnez `zellige_m2i_r8` dans la liste (`GET /api/lora/models`) : la courbe de convergence et les métriques (nombre d'images, rang `r`, steps, temps d'entraînement, loss finale) s'affichent immédiatement sans charger le modèle SD.
    - Réglez le curseur `lora_scale` (`0.0` à `1.0`), saisissez un prompt contenant `<sks>` avec un **seed fixe**, puis lancez **Comparer Avant / Après LoRA** (`POST /api/lora/compare`) pour générer côte à côte le modèle de base et le modèle spécialisé (également sauvegardés dans `backend/outputs/lora_comparisons/`).
 
 ---
