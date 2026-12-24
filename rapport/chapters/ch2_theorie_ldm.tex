@@ -41,26 +41,38 @@ Afin de maintenir une variance proche de l'unité lors de l'entraînement du U-N
   \centering
   \resizebox{\textwidth}{!}{%
   \begin{tikzpicture}[
-    node distance=0.85cm and 0.95cm,
+    node distance=0.85cm and 0.9cm,
     box/.style={draw=umpnavy, rounded corners=3pt, fill=softbg, thick, minimum height=1.1cm, align=center, font=\small},
-    unetbox/.style={draw=umpteal, rounded corners=4pt, fill=softteal, very thick, minimum width=3.2cm, minimum height=1.9cm, align=center, font=\small},
+    unetbox/.style={draw=umpteal, rounded corners=4pt, fill=softteal, very thick, minimum width=3.6cm, minimum height=2.0cm, align=center, font=\small},
     condbox/.style={draw=accentamber, rounded corners=3pt, fill=orange!6, thick, minimum height=1.0cm, align=center, font=\small},
     arrow/.style={-{Stealth[length=2.4mm]}, thick, color=umpnavy},
+    carrow/.style={-{Stealth[length=2.4mm]}, thick, color=accentamber},
     darrow/.style={-{Stealth[length=2.4mm]}, thick, dashed, color=umpteal}
   ]
     % Ligne principale : espace pixels -> latent -> diffusion -> pixels
-    \node[box, minimum width=1.6cm] (img) {Image\\$x$\\{\tiny $3{\times}H{\times}W$}};
-    \node[box, right=of img, minimum width=1.4cm] (enc) {VAE $\mathcal{E}$\\{\tiny $f = 8$}};
-    \node[box, right=of enc, minimum width=1.4cm] (z0) {$z_0$\\{\tiny $4{\times}\frac{H}{8}{\times}\frac{W}{8}$}};
-    \node[box, right=0.8cm of z0, minimum width=1.1cm, fill=white] (diff) {Bruit\\$q(z_t|z_0)$};
-    \node[unetbox, right=0.9cm of diff] (unet) {\textbf{U-Net $\epsilon_\theta(z_t, t, c)$}\\{\tiny ResBlocks + Self-Attn}\\{\tiny + \emph{Cross-Attention} ($Q,K,V$)} \\{\tiny (+ Adaptateurs LoRA)}};
-    \node[box, right=0.9cm of unet, minimum width=1.4cm] (dec) {VAE $\mathcal{D}$\\{\tiny $1/s$}};
-    \node[box, right=of dec, minimum width=1.6cm] (out) {Image\\$\hat{x}$\\{\tiny $3{\times}H{\times}W$}};
+    \node[box, minimum width=1.65cm] (img) {Image\\$x$\\{\tiny $3{\times}H{\times}W$}};
+    \node[box, right=0.85cm of img, minimum width=1.45cm] (enc) {VAE $\mathcal{E}$\\{\tiny $f = 8$}};
+    \node[box, right=1.05cm of enc, minimum width=1.45cm] (z0) {$z_0$\\{\tiny $4{\times}\frac{H}{8}{\times}\frac{W}{8}$}};
+    \node[box, right=0.85cm of z0, minimum width=1.3cm, fill=white] (diff) {Bruit\\$q(z_t|z_0)$};
+    \node[unetbox, right=1.65cm of diff] (unet) {\textbf{U-Net $\epsilon_\theta(z_t, t, c)$}\\{\tiny ResBlocks + Self-Attn}\\{\tiny + \emph{Cross-Attention} ($Q,K,V$)}\\{\tiny (+ Adaptateurs LoRA)}};
+    \node[box, right=1.05cm of unet, minimum width=1.45cm] (dec) {VAE $\mathcal{D}$\\{\tiny $1/s$}};
+    \node[box, right=0.85cm of dec, minimum width=1.65cm] (out) {Image\\$\hat{x}$\\{\tiny $3{\times}H{\times}W$}};
 
-    % Conditionnement textuel CLIP
-    \node[condbox, below=1.15cm of diff, minimum width=2.4cm] (prompt) {Prompt texte $y$\\{\tiny (tokenisation CLIP)}};
-    \node[condbox, below=1.15cm of unet, minimum width=3.1cm] (clip) {Encodeur CLIP $\tau_\theta(y)$\\{\tiny $77 \times 768$ embeddings}};
-    \node[box, above=0.8cm of unet, minimum width=2.4cm, fill=white, draw=mutedgray] (tstep) {Pas de temps $t$\\{\tiny encodage sinusoïdal}};
+    % Pas de temps t (au-dessus du U-Net)
+    \node[box, above=1.05cm of unet, minimum width=2.55cm, minimum height=0.95cm, fill=white, draw=mutedgray] (tstep) {Pas de temps $t$\\{\tiny encodage sinusoïdal}};
+
+    % Conditionnement textuel CLIP (placé à gauche/bas : aucun croisement avec la boucle du Scheduler !)
+    \node[condbox, below=1.75cm of enc, xshift=-0.10cm, minimum width=2.45cm] (prompt) {Prompt texte $y$\\{\tiny (tokenisation CLIP)}};
+    \node[condbox, right=0.85cm of prompt, minimum width=3.05cm] (clip) {Encodeur CLIP $\tau_\theta(y)$\\{\tiny $77 \times 768$ embeddings}};
+
+    % Zone de fond « Espace latent compressé » (encadre proprement z0, Bruit, U-Net + boucle)
+    \begin{scope}[on background layer]
+      \coordinate (lpad_sw) at ($(z0.west |- unet.south)+(-0.30,-1.02)$);
+      \coordinate (lpad_ne) at ($(unet.north east)+(0.58,0.52)$);
+      \draw[draw=umpteal!75, dashed, thick, rounded corners=6pt, fill=umpteal!4] (lpad_sw) rectangle (lpad_ne);
+      \node[anchor=south west, font=\footnotesize\bfseries\color{umpteal}, fill=white, inner sep=2pt, rounded corners=2pt]
+        at ($(z0.north west)+(-0.18,0.82)$) {Espace latent compressé (facteur $\times 48$)};
+    \end{scope}
 
     % Flèches principales
     \draw[arrow] (img) -- (enc);
@@ -70,18 +82,20 @@ Afin de maintenir une variance proche de l'unité lors de l'entraînement du U-N
     \draw[arrow] (unet) -- node[above, font=\scriptsize]{$z_0$} (dec);
     \draw[arrow] (dec) -- (out);
 
-    % Flèche de boucle de débruitage
-    \draw[darrow] (unet.south east) -- ++(0.35,-0.35) -| node[pos=0.25, below, font=\scriptsize, color=umpteal]{Boucle itérative $t = T \rightarrow 1$ (\emph{Scheduler})} ($(unet.south west)+(-0.35,-0.35)$) -- (unet.south west);
-
-    % Flèches conditionnement
-    \draw[arrow, color=accentamber] (prompt) -- (clip);
-    \draw[arrow, color=accentamber] (clip) -- node[right, font=\scriptsize]{$K, V$} (unet);
+    % Flèche pas de temps
     \draw[arrow, color=mutedgray] (tstep) -- (unet);
 
-    % Accolade espace latent
-    \draw[decorate, decoration={brace, amplitude=6pt, mirror}, color=umpteal, thick]
-      ($(z0.south west)+(0,-1.05)$) -- ($(unet.south east)+(0,-1.05)$)
-      node[midway, below=7pt, font=\footnotesize\bfseries\color{umpteal}]{Espace latent compressé (facteur de réduction spatiale $\times 48$)};
+    % Boucle itérative du Scheduler (libre de tout croisement et bien à l'intérieur du cadre)
+    \draw[darrow] ($(unet.south east)+(-0.35,0)$) -- ++(0,-0.40)
+      -- node[midway, below=3pt, font=\scriptsize, color=umpteal]{Boucle itérative $t = T \rightarrow 1$ (\emph{Scheduler})}
+      ($(unet.south west)+(0.35,-0.40)$) -- ($(unet.south west)+(0.35,0)$);
+
+    % Flèches conditionnement CLIP -> entrée dédiée côté gauche-bas du U-Net
+    \draw[carrow] (prompt) -- (clip);
+    \coordinate (clip_elbow) at ($(clip.east)+(0.32,0)$);
+    \coordinate (unet_kv) at ($(unet.west)+(0,-0.52)$);
+    \draw[carrow] (clip.east) -- (clip_elbow) -- (clip_elbow |- unet_kv)
+      -- node[midway, above=2pt, font=\scriptsize\bfseries, color=accentamber]{$K, V$} (unet_kv);
   \end{tikzpicture}%
   }
   \caption{Architecture globale d'un Modèle de Diffusion Latente (LDM) conditionné par le texte, telle qu'implémentée dans \textbf{LDM Studio} (adaptée de Rombach et al., CVPR~2022).}
