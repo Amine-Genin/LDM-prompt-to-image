@@ -302,7 +302,11 @@ def train_lora(
 
     # Save LoRA adapter weights in diffusers-compatible safetensors format
     unwrapped_unet = accelerator.unwrap_model(unet)
-    unet_lora_state_dict = convert_state_dict_to_diffusers(get_peft_model_state_dict(unwrapped_unet))
+    peft_state_dict = get_peft_model_state_dict(unwrapped_unet)
+    peft_state_dict = {
+        key.removeprefix("base_model.model."): value for key, value in peft_state_dict.items()
+    }
+    unet_lora_state_dict = convert_state_dict_to_diffusers(peft_state_dict)
     StableDiffusionPipeline.save_lora_weights(
         save_directory=str(out_path),
         unet_lora_layers=unet_lora_state_dict,

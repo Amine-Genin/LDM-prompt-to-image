@@ -1,0 +1,57 @@
+\chapter{Introduction générale et contexte scientifique}
+
+\section{Contexte de la synthèse d'images à partir de texte}
+
+La synthèse d'images conditionnée par le langage naturel — communément appelée \emph{Text-to-Image} ou \emph{Prompt $\rightarrow$ Image} — constitue l'une des avancées les plus marquantes du traitement d'image et de la vision par ordinateur au cours de la dernière décennie. À partir d'une simple description textuelle $y$ (le \emph{prompt}), ces systèmes sont capables de générer des images numériques haute résolution cohérentes sur le plan sémantique, géométrique et photométrique.
+
+Historiquement, ce domaine a évolué selon trois grands paradigmes successifs :
+\begin{enumerate}
+  \item \textbf{Les modèles antagonistes génératifs (GAN)} : très rapides à l'inférence, ils permettent la synthèse réaliste dans des domaines restreints, mais souffrent d'instabilité d'entraînement, d'effondrement de modes (\emph{mode collapse}) et d'une difficulté à généraliser sur des prompts ouverts et complexes.
+  \item \textbf{Les modèles autorégressifs et encodeurs-décodeurs à jetons discrets} : fondés sur des transformeurs opérant sur des codes visuels quantifiés, ils modélisent bien la composition sémantique globale, au prix d'un coût de calcul élevé et d'une génération séquentielle parfois lente.
+  \item \textbf{Les modèles de diffusion (DDPM et LDM)} : introduits sous leur forme probabiliste moderne par Ho et al.\ (2020) puis portés dans un espace latent compressé par Rombach et al.\ (CVPR~2022), ils offrent aujourd'hui un compromis remarquable entre qualité perceptuelle, diversité des échantillons, stabilité d'entraînement et contrôlabilité fine du processus de génération.
+\end{enumerate}
+
+Dans le contexte du module \textbf{Traitement d'Image} (Master M2I, UMP Oujda), l'étude des modèles de diffusion latente présente un intérêt pédagogique et scientifique particulier : elle mobilise conjointement la compression perceptuelle multi-échelles (VAE), l'analyse statistique du bruit gaussien dans l'espace latent, l'intégration numérique d'équations différentielles ordinaires (\emph{schedulers}), l'évaluation comparative des métriques pixeliques et perceptuelles, ainsi que la spécialisation sur un domaine visuel patrimonial marocain (le \emph{zellige}).
+
+\section{Article de référence et périmètre strict du projet}
+
+Ce travail s'inscrit dans la continuité de l'étude de référence identifiée pour ce projet sur la plateforme ScienceDirect (revue \emph{Systems and Soft Computing}, Elsevier, ISSN~\texttt{2772-9419}, volume de 2026) :
+\begin{center}
+  \small\url{https://www.sciencedirect.com/science/article/pii/S2772941926001857}
+\end{center}
+
+\begin{notebox}[Périmètre retenu et transparence bibliographique]
+  Conformément au cahier des charges fixé par notre binôme, \textbf{seule la composante \emph{Prompt $\rightarrow$ Image}} est étudiée, implémentée et évaluée dans ce rapport. Les éventuelles autres modalités ou extensions hors synthèse texte-vers-image (édition \emph{image-to-image}, \emph{inpainting}, vidéo ou pipelines multimodaux annexes) ne relèvent pas du présent périmètre. Par ailleurs, l'accès automatisé au texte intégral et aux métadonnées détaillées de l'identifiant PII \texttt{S2772941926001857} étant restreint, ce rapport cite strictement le lien et la revue confirmés sans supposer de détails non vérifiés ; l'ensemble du formalisme mathématique et des algorithmes exposés repose directement sur les références fondatrices effectivement implémentées dans le dépôt (\emph{Rombach et al., CVPR~2022} ; \emph{Song et al., 2021} ; \emph{Lu et al., 2022} ; \emph{Hu et al., 2022}).
+\end{notebox}
+
+\section{Problématique et verrous scientifiques}
+
+La mise en œuvre opérationnelle et rigoureuse d'un système \emph{Prompt $\rightarrow$ Image} soulève quatre verrous majeurs que notre projet adresse directement :
+\begin{itemize}
+  \item \textbf{Coût computationnel et empreinte mémoire} : exécuter un processus de diffusion itératif directement dans l'espace des pixels ($512\times 512\times 3 = \num{786432}$ composantes) impose une charge prohibitive en VRAM et en temps de calcul. Comment exploiter une représentation latente compressée tout en préservant les hautes fréquences perceptuelles ?
+  \item \textbf{Compromis fidélité / vitesse / diversité lors de l'échantillonnage} : le choix de l'intégrateur numérique (\emph{scheduler}) et de l'échelle de guidage sans classifieur (CFG, $w$) modifie profondément la dynamique de débruitage, la saturation chromatique et la fidélité au texte.
+  \item \textbf{Observabilité de l'espace latent} : les modèles de diffusion sont souvent perçus comme des « boîtes noires ». Comment rendre visible la convergence progressive du tenseur latent $z_t$ vers l'image finale $\mathcal{D}(z_0)$ afin d'analyser scientifiquement le processus de synthèse ?
+  \item \textbf{Spécialisation légère sur un domaine cible} : ré-entraîner intégralement un U-Net d'environ 860 millions de paramètres est impraticable sur une station GPU académique. Comment adapter efficacement le modèle à un style géométrique spécifique (le zellige marocain) avec un coût mémoire réduit et des poids facilement partageables en binôme ?
+\end{itemize}
+
+\section{Objectifs et contributions du projet}
+
+Pour répondre à cette problématique, nous avons conçu, implémenté et documenté la plateforme \textbf{LDM Studio}, dont les principales contributions sont résumées ci-dessous :
+\begin{enumerate}
+  \item \textbf{Moteur d'inférence LDM modulaire} : encapsulation du pipeline \texttt{StableDiffusionPipeline} (\texttt{runwayml/\allowbreak stable-diffusion-v1-5}) avec chargement paresseux (\emph{lazy loading}), bascule automatique CUDA \texttt{fp16} / CPU \texttt{fp32}, découpage mémoire (\emph{attention/VAE slicing}) et changement dynamique des quatre \emph{schedulers} sans rechargement des poids.
+  \item \textbf{Visualisation explicite de l'espace latent} : capture des tenseurs intermédiaires $z_t$ via \path{callback_on_step_end}, projection linéaire vers RGB ($H/8 \times W/8$) et décodage parallèle par le décodeur VAE $\mathcal{D}(z_t)$, restitués sous forme de planche comparative.
+  \item \textbf{Banc d'étude expérimentale automatisé} : orchestrateur CLI et REST (\texttt{experiments.py}) permettant d'exécuter des campagnes reproductibles à \emph{seed} fixe couvrant les \emph{schedulers}, les niveaux de CFG ($w \in \{3{,}0;\,7{,}5;\,12{,}0;\,16{,}0\}$) et le passage à l'échelle spatiale ($384\times 384$, $512\times 512$, $768\times 512$), avec export JSON/CSV.
+  \item \textbf{Pipeline complet de fine-tuning LoRA sur le domaine zellige} : génération et validation automatisées d'un jeu de données de 40 images RGB $512\times 512$ (\texttt{zellige\_m2i}), script d'entraînement PEFT/Accelerate sur GPU RTX 4060~Ti, suivi complet de la courbe de perte MSE/EMA et interface dédiée de comparaison Avant/Après.
+  \item \textbf{Architecture web collaborative et conteneurisée} : API FastAPI typée (Pydantic v2), interface React/Vite/Tailwind structurée en trois onglets ergonomiques, et orchestration Docker Compose adaptée au partage de résultats en binôme entre un poste de développement CPU et une station GPU.
+\end{enumerate}
+
+\section{Organisation du rapport}
+
+La suite de ce rapport est structurée en cinq chapitres complémentaires :
+\begin{itemize}
+  \item Le \textbf{Chapitre~2} présente les fondements théoriques des modèles de diffusion latente (VAE, diffusion directe/inverse, U-Net et \emph{Cross-Attention} CLIP, CFG, \emph{schedulers} et adaptation LoRA).
+  \item Le \textbf{Chapitre~3} détaille l'analyse logicielle et l'architecture complète de \textbf{LDM Studio} (backend FastAPI, frontend React, contrat d'API, gestion GPU/CPU et conteneurisation).
+  \item Le \textbf{Chapitre~4} décrit le pipeline \emph{Prompt $\rightarrow$ Image}, la méthode de visualisation de l'espace latent, le protocole d'évaluation à \emph{seed} fixe et la construction du dataset \texttt{zellige\_m2i}.
+  \item Le \textbf{Chapitre~5} expose et discute les résultats réels obtenus (générations textuelles, analyse statistique de la convergence LoRA sur 500 étapes, comparaison quantitative Avant/Après par carte de différence RGB/PSNR, ainsi qu'une analyse critique des limites observées).
+  \item Le \textbf{Chapitre~6} conclut ce travail et trace les perspectives scientifiques et techniques.
+\end{itemize}

@@ -1,0 +1,10 @@
+{
+  "mae_rgb": 32.06,
+  "rmse_rgb": 47.0,
+  "psnr_db": 14.69,
+  "mean_delta_r": -8.47,
+  "mean_delta_g": 4.43,
+  "mean_delta_b": 3.11,
+  "pct_pixels_diff_gt_20": 57.64,
+  "pct_pixels_diff_gt_50": 18.86
+}

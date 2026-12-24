@@ -1,0 +1,18 @@
+\babel@toc {french}{}\relax 
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {2.1}{\ignorespaces Architecture globale d'un Modèle de Diffusion Latente (LDM) conditionné par le texte, telle qu'implémentée dans \textbf {LDM Studio} (adaptée de Rombach et al., CVPR~2022).}}{4}{figure.caption.6}%
+\contentsline {figure}{\numberline {2.2}{\ignorespaces Schéma d'injection d'un adaptateur LoRA en parallèle d'une projection linéaire gelée $W_0$ dans les couches d'attention du U-Net. À l'initialisation, $B = 0$ garantit $\Delta W = 0$ et préserve intégralement le comportement du modèle de base.}}{6}{figure.caption.8}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {3.1}{\ignorespaces Architecture logicielle globale de \textbf {LDM Studio} : découplage entre interface cliente, couche REST, moteur d'inférence/entraînement et artefacts persistants.}}{8}{figure.caption.10}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {4.1}{\ignorespaces Double représentation capturée par \texttt {capture\_latent\_evolution()} : évolution statistique et spatiale des tenseurs latents $z_t$ (en haut) et décodage perceptuel simultané $\mathcal {D}(z_t)$ (en bas).}}{12}{figure.caption.12}%
+\contentsline {figure}{\numberline {4.2}{\ignorespaces Échantillons représentatifs (10 images sur 40) du dataset \texttt {zellige\_m2i} couvrant les cinq familles de motifs géométriques et les cinq palettes céramiques marocaines.}}{13}{figure.caption.14}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {5.1}{\ignorespaces Galerie de six images réelles $512\times 512$ générées par \textbf {LDM Studio} (\texttt {backend/outputs/generated/}), illustrant la diversité stylistique accessible par simple modification du prompt.}}{15}{figure.caption.16}%
+\contentsline {figure}{\numberline {5.2}{\ignorespaces Trois générations réelles $512\times 512$ conservant la géométrie macroscopique de la scène (route, haie, posture) tout en modulant les attributs locaux (robe, collier, inclinaison du regard).}}{15}{figure.caption.17}%
+\contentsline {figure}{\numberline {5.3}{\ignorespaces Courbe de convergence réelle du fine-tuning LoRA \texttt {zellige\_m2i\_r8} sur 500 étapes (haut : loss MSE brute, EMA et médiane globale ; bas : ordonnanceur cosinus \texttt {CosineAnnealingLR}).}}{16}{figure.caption.19}%
+\contentsline {figure}{\numberline {5.4}{\ignorespaces Distribution logarithmique de la perte MSE par phase d'entraînement. Les médianes (trait bleu) s'abaissent nettement dès l'étape 100 puis se stabilisent autour de $0{,}015$, tandis que les valeurs extrêmes restent liées à l'échantillonnage aléatoire de $t$.}}{17}{figure.caption.21}%
+\contentsline {figure}{\numberline {5.5}{\ignorespaces Évaluation comparative Avant / Après spécialisation LoRA (Seed~=~42, DPM-Solver++, $512\times 512$). À droite : carte de différence absolue par pixel $|\text {Après} - \text {Avant}|$ mettant en évidence la localisation spatiale précise de l'apport LoRA.}}{18}{figure.caption.22}%
+\contentsline {figure}{\numberline {5.6}{\ignorespaces Illustration d'une limite connue de Stable Diffusion v1.5 en $512\times 512$ (\texttt {gen\_20261224\_185043\_066db7.png}) : la faible surface accordée au visage dans l'espace latent $64\times 64$ provoque une perte de fidélité anatomique.}}{19}{figure.caption.24}%
+\addvspace {10\p@ }

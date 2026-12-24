@@ -1,0 +1,80 @@
+% ==============================================================================
+% Résumé / Abstract (1 page compacte)
+% ==============================================================================
+\chapter*{Résumé}
+\addcontentsline{toc}{chapter}{Résumé}
+\small
+
+Ce rapport présente la conception, l'implémentation et l'analyse expérimentale de \textbf{LDM Studio}, une plateforme académique dédiée exclusivement à la \textbf{synthèse d'images à partir de descriptions textuelles (\emph{Prompt $\rightarrow$ Image})} au moyen de modèles de diffusion latente (\emph{Latent Diffusion Models}, LDM). Ce travail s'inscrit dans le module \textbf{Traitement d'Image} du Master M2I de la Faculté des Sciences d'Oujda (Université Mohammed Premier) et s'appuie sur le cadre scientifique de l'article de référence indiqué pour le projet (\emph{Systems and Soft Computing}, Elsevier, 2026, PII \texttt{S2772941926001857}), complété par les fondations algorithmiques publiées par Rombach et al.\ (CVPR~2022) et Hu et al.\ (ICLR~2022).
+
+Le système développé couple un moteur d'inférence PyTorch/Diffusers reposant sur \path{runwayml/stable-diffusion-v1-5} (compression perceptuelle VAE de facteur $f=8$, débruitage U-Net dans un espace latent $64\times 64\times 4$, conditionnement textuel CLIP via \emph{Cross-Attention} et \emph{Classifier-Free Guidance}) à une API REST FastAPI, une interface React/Tailwind en trois onglets et une infrastructure conteneurisée Docker Compose. Le moteur intègre quatre algorithmes d'échantillonnage (\textbf{DDIM}, \textbf{Euler}, \textbf{DPM-Solver++} et \textbf{PNDM}), un module de capture et de projection de la trajectoire latente ($z_t \rightarrow \mathcal{D}(z_t)$), un banc d'essais automatisé à \emph{seed} fixe ainsi qu'un pipeline complet d'adaptation de domaine \textbf{LoRA}.
+
+Une étude pratique de spécialisation a été menée sur un jeu de données dédié de \textbf{40 images RGB $512\times 512$} de motifs géométriques de zellige marocain (\texttt{zellige\_m2i}). L'entraînement LoRA de rang $r=8$ ($\alpha=16$, \num{1594368} paramètres entraînables, fichier \texttt{.safetensors} de 6,41~Mo) a été exécuté sur GPU \textbf{NVIDIA GeForce RTX 4060 Ti} en précision mixte \texttt{fp16} pendant 500 étapes (787,17~s), atteignant une \emph{loss} MSE finale de 0,017245 (médiane globale 0,016311). L'évaluation comparative Avant/Après à \emph{seed} fixe (Seed~=~42, DPM-Solver++, $\text{lora\_scale}=0{,}85$) met en évidence un surcoût de latence négligeable (+0,02~s, soit 0,72~s vs 0,74~s) et une transformation ornementale ciblée mesurée quantitativement ($\text{MAE}=32{,}06$, $\text{PSNR}=14{,}69$~dB, glissement chromatique $\Delta R=-8{,}47$, $\Delta G=+4{,}43$, $\Delta B=+3{,}11$).
+
+\vspace{0.25cm}
+\noindent\textbf{\color{umpnavy}Mots-clés :} Modèles de diffusion latente (LDM), synthèse \emph{Prompt $\rightarrow$ Image}, Stable Diffusion, espace latent, VAE, CLIP, \emph{Classifier-Free Guidance} (CFG), \emph{schedulers} ODE, adaptation LoRA, zellige marocain, traitement d'image.
+
+\vspace{0.55cm}
+\noindent\textcolor{bordergray}{\rule{\textwidth}{0.6pt}}
+\vspace{0.35cm}
+
+\section*{Abstract}
+This report details the design, implementation, and experimental analysis of \textbf{LDM Studio}, an academic full-stack platform focused strictly on \textbf{Prompt-to-Image synthesis} using Latent Diffusion Models (LDMs). Developed within the \emph{Image Processing} course of the M2I Master's program at Mohammed First University (Faculty of Sciences, Oujda), the project aligns with the reference article (\emph{Systems and Soft Computing}, Elsevier, 2026, PII \texttt{S2772941926001857}) and builds on the core algorithms introduced by Rombach et al.\ (CVPR~2022) and Hu et al.\ (ICLR~2022).
+
+The architecture integrates a PyTorch/Diffusers inference engine (\path{runwayml/stable-diffusion-v1-5}, VAE factor $f=8$, $64\times 64\times 4$ latent denoising, CLIP cross-attention conditioning, Classifier-Free Guidance), a FastAPI REST backend with lazy GPU loading, a three-tab React/Tailwind interface, and Docker Compose deployment. It supports four sampling schedulers (DDIM, Euler, DPM-Solver++, PNDM), intermediate latent-space visualization ($z_t \rightarrow \mathcal{D}(z_t)$), automated fixed-seed benchmarking, and a PEFT-based LoRA fine-tuning pipeline. Domain adaptation was validated on a 40-image $512\times 512$ RGB Moroccan zellige dataset (\texttt{zellige\_m2i}) on an NVIDIA GeForce RTX 4060 Ti (\texttt{fp16}, 500 steps, 787.17~s, 1.59M trainable parameters, 6.41~MB adapter, final MSE loss 0.017245). Side-by-side Before/After comparison at fixed seed shows negligible latency overhead (0.72~s vs.\ 0.74~s) alongside clear, localized geometric enrichment (MAE~=~32.06, PSNR~=~14.69~dB).
+
+\vspace{0.2cm}
+\noindent\textbf{\color{umpnavy}Keywords:} Latent Diffusion Models (LDM), Prompt-to-Image, Stable Diffusion, Latent Space, VAE, CLIP, Classifier-Free Guidance, Schedulers, LoRA Fine-Tuning, Image Processing.
+\normalsize
+
+% ==============================================================================
+% Table des matières
+% ==============================================================================
+\clearpage
+\begingroup
+\small
+\tableofcontents
+\endgroup
+
+% ==============================================================================
+% Listes des figures et tableaux
+% ==============================================================================
+\clearpage
+\begingroup
+\small
+\listoffigures
+\vspace{0.6cm}
+\listoftables
+\endgroup
+
+% ==============================================================================
+% Liste des abréviations (compacte sur 1 seule page)
+% ==============================================================================
+\clearpage
+\chapter*{Liste des abréviations}
+\addcontentsline{toc}{chapter}{Liste des abréviations}
+
+{\footnotesize
+\renewcommand{\arraystretch}{1.12}
+\begin{tabularx}{\textwidth}{@{} >{\bfseries\color{umpnavy}}p{2.3cm} X >{\bfseries\color{umpnavy}}p{2.3cm} X @{}}
+\toprule
+\textbf{Sigle} & \textbf{Signification} & \textbf{Sigle} & \textbf{Signification} \\
+\midrule
+API & \emph{Application Programming Interface} & LR & \emph{Learning Rate} (taux d'apprentissage) \\
+CFG & \emph{Classifier-Free Guidance} & MAE & \emph{Mean Absolute Error} \\
+CLIP & \emph{Contrastive Language--Image Pre-training} & MSE & \emph{Mean Squared Error} \\
+CORS & \emph{Cross-Origin Resource Sharing} & ODE & \emph{Ordinary Differential Equation} \\
+CPU / GPU & \emph{Central / Graphics Processing Unit} & PEFT & \emph{Parameter-Efficient Fine-Tuning} \\
+DDIM & \emph{Denoising Diffusion Implicit Models} & PII & \emph{Publisher Item Identifier} \\
+DDPM & \emph{Denoising Diffusion Probabilistic Models} & PNDM & \emph{Pseudo Numerical Methods (Diffusion)} \\
+DPM-Solver++ & Solveur ODE multi-étapes rapide & PSNR & \emph{Peak Signal-to-Noise Ratio} (dB) \\
+EMA & \emph{Exponential Moving Average} & REST & \emph{Representational State Transfer} \\
+FID & \emph{Fréchet Inception Distance} & RGB & \emph{Red, Green, Blue} (3 canaux) \\
+FP16 / FP32 & Virgule flottante 16 / 32 bits & RMSE & \emph{Root Mean Squared Error} \\
+GAN & \emph{Generative Adversarial Network} & SD v1.5 & Stable Diffusion v1.5 \\
+JSON / CSV & Formats structurés d'exportation & SSIM & \emph{Structural Similarity Index} \\
+LDM & \emph{Latent Diffusion Model} & UMP / FSO & Univ.\ Mohammed Premier / Fac.\ Sciences \\
+LoRA & \emph{Low-Rank Adaptation} & VAE / VRAM & Auto-encodeur variationnel / Mémoire GPU \\
+\bottomrule
+\end{tabularx}
+}

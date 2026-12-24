@@ -1,0 +1,147 @@
+\chapter{Analyse et architecture du système LDM Studio}
+
+Ce chapitre détaille l'ingénierie logicielle de la plateforme \textbf{LDM Studio}, conçue pour concilier rigueur scientifique, facilité d'expérimentation et collaboration fluide en binôme entre un poste de développement léger (CPU) et une station de calcul GPU.
+
+\section{Vue d'ensemble et choix technologiques}
+
+L'application adopte une architecture découplée en trois couches : une interface web monopage (React), un serveur d'API asynchrone et fortement typé (FastAPI), et un noyau de calcul profond basé sur l'écosystème PyTorch / Hugging Face. Le tableau~\ref{tab:tech_stack} recense les principales briques technologiques issues des fichiers \texttt{backend/requirements.txt} et \texttt{frontend/package.json}.
+
+\begin{table}[H]
+  \centering
+  \caption{Pile technologique complète du projet \textbf{LDM Studio}.}
+  \label{tab:tech_stack}
+  \begin{tabularx}{\textwidth}{@{} >{\bfseries\color{umpnavy}}p{2.9cm} p{4.2cm} X @{}}
+    \toprule
+    \textbf{Couche} & \textbf{Technologies / Versions} & \textbf{Rôle dans le projet} \\
+    \midrule
+    API \& Validation & \texttt{fastapi==0.115.6}, \texttt{uvicorn==0.32.1}, \texttt{pydantic==2.10.3} & Endpoints REST, validation stricte des paramètres (multiple de 8, bornes CFG/steps), exposition des fichiers statiques. \\
+    Deep Learning \& Diffusion & \texttt{torch>=2.3.0}, \texttt{diffusers==0.31.0}, \texttt{transformers==4.46.3}, \texttt{accelerate==1.1.1} & Inférence \texttt{StableDiffusionPipeline}, gestion des 4 \emph{schedulers}, précision mixte \texttt{fp16} et accumulation de gradient. \\
+    Adaptation LoRA & \texttt{peft==0.13.2}, \texttt{safetensors==0.4.5}, \texttt{datasets==3.1.0} & Injection des matrices de faible rang sur le U-Net et sérialisation sécurisée des poids \texttt{.safetensors}. \\
+    Traitement d'image \& Visualisation & \texttt{Pillow==11.0.0}, \texttt{numpy>=1.26.4,<2.2.0}, \texttt{matplotlib==3.9.2} & Prétraitement RGB, projection linéaire $z_t \rightarrow \text{RGB}$, génération des grilles comparatives et courbes de \emph{loss}. \\
+    Frontend Web & \texttt{react==18.3.1}, \texttt{vite==5.4.11}, \texttt{tailwindcss==3.4.15}, \texttt{lucide-react==0.460.0} & Interface réactive à trois onglets, client HTTP centralisé et tracé vectoriel SVG des courbes d'entraînement. \\
+    Déploiement & Docker, Nginx, Docker Compose & Conteneurisation backend/frontend, reverse proxy avec \emph{timeout} étendu (600~s) et persistance des volumes. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Architecture logicielle globale}
+
+La figure~\ref{fig:system_architecture} illustre la circulation des requêtes, des tenseurs et des artefacts entre l'utilisateur final, les services web, le moteur de diffusion et le stockage persistant.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[
+    node distance=0.8cm and 1.0cm,
+    layer/.style={draw=bordergray, rounded corners=4pt, fill=softbg!55, inner sep=8pt},
+    box/.style={draw=umpnavy, rounded corners=3pt, fill=white, thick, minimum height=0.95cm, align=center, font=\footnotesize},
+    eng/.style={draw=umpteal, rounded corners=3pt, fill=softteal, very thick, minimum height=1.05cm, align=center, font=\footnotesize},
+    store/.style={draw=accentamber, rounded corners=3pt, fill=orange!6, thick, minimum height=0.9cm, align=center, font=\footnotesize},
+    arrow/.style={-{Stealth[length=2.2mm]}, thick, color=umpnavy},
+    biarrow/.style={{Stealth[length=2.0mm]}-{Stealth[length=2.0mm]}, thick, color=umpteal}
+  ]
+    % Frontend
+    \node[box, minimum width=2.7cm] (tab1) {\textbf{GeneratorTab.jsx}\\Prompt $\rightarrow$ Image\\+ Espace latent};
+    \node[box, below=0.35cm of tab1, minimum width=2.7cm] (tab2) {\textbf{ExperimentsTab.jsx}\\Grilles \& Métriques\\JSON / CSV};
+    \node[box, below=0.35cm of tab2, minimum width=2.7cm] (tab3) {\textbf{LoraTab.jsx}\\Avant/Après LoRA\\+ Courbe MSE SVG};
+    \begin{scope}[on background layer]
+      \node[layer, fit=(tab1)(tab2)(tab3), label={[font=\scriptsize\bfseries\color{umpnavy}]above:Frontend React + Vite (port 5173 / 8080)}] (fe) {};
+    \end{scope}
+
+    % Nginx / FastAPI
+    \node[box, right=1.15cm of tab2, minimum width=2.0cm, fill=softbg] (nginx) {\textbf{Nginx}\\Reverse Proxy\\\texttt{/api/}, \texttt{/outputs/}\\\texttt{/lora\_weights/}};
+    \node[box, right=0.95cm of nginx, minimum width=2.2cm] (api) {\textbf{FastAPI}\\\texttt{main.py}\\\texttt{schemas.py}\\(Pydantic v2)};
+
+    % Core modules
+    \node[eng, right=1.15cm of api, yshift=1.65cm, minimum width=2.9cm] (ldm) {\textbf{LDMEngine}\\\texttt{ldm\_engine.py}\\VAE · UNet · CLIP\\4 Schedulers · LoRA};
+    \node[eng, right=1.15cm of api, yshift=0.0cm, minimum width=2.9cm] (exp) {\textbf{ExperimentRunner}\\\texttt{experiments.py}\\Campagnes seed fixe};
+    \node[eng, right=1.15cm of api, yshift=-1.55cm, minimum width=2.9cm] (lora) {\textbf{LoRA Trainer}\\\texttt{lora\_trainer.py}\\PEFT + Accelerate};
+
+    % Storage
+    \node[store, below=1.1cm of api, xshift=0.1cm, minimum width=2.3cm] (ds) {\textbf{datasets/}\\\texttt{zellige\_m2i/}\\(40 images + JSONL)};
+    \node[store, below=0.9cm of lora, minimum width=3.1cm] (lw) {\textbf{outputs/ \& lora\_weights/}\\PNG · Grilles · \texttt{.safetensors}\\\texttt{metrics.json/csv}};
+
+    % Arrows
+    \draw[arrow] (fe.east) -- (nginx.west);
+    \draw[arrow] (nginx.east) -- (api.west);
+    \draw[biarrow] (api.east) -- ++(0.32,0) |- (ldm.west);
+    \draw[biarrow] (api.east) -- (exp.west);
+    \draw[arrow, color=accentamber] (ds.east) -| ($(lora.south west)+(0.45,0)$);
+    \draw[arrow, color=umpteal] (exp.north) -- (ldm.south);
+    \draw[arrow, color=accentamber] (ldm.east) -- ++(0.65,0) |- (lw.east);
+    \draw[arrow, color=accentamber] (lora.south) -- (lw.north);
+    \draw[arrow, color=accentamber] (exp.east) -- ++(0.42,0) |- ($(lw.east)+(0,0.20)$);
+    \draw[arrow, dashed, color=mutedgray] (lw.south) -- ++(0,-0.32) -| ($(ds.south west)+(-0.35,0)$) |- ($(api.south west)+(0.15,-0.02)$) -- ($(api.south west)+(0.15,0)$);
+  \end{tikzpicture}%
+  }
+  \caption{Architecture logicielle globale de \textbf{LDM Studio} : découplage entre interface cliente, couche REST, moteur d'inférence/entraînement et artefacts persistants.}
+  \label{fig:system_architecture}
+\end{figure}
+
+Un aspect structurant de cette architecture est l'exposition directe des répertoires \texttt{outputs/} et \texttt{lora\_weights/} via \texttt{StaticFiles} de FastAPI. Les images générées, les planches Matplotlib, les métriques CSV/JSON et les courbes de convergence LoRA sont ainsi servis sans surcharge de sérialisation base64.
+
+\section{Organisation détaillée du backend}
+
+Le répertoire \texttt{backend/app/} regroupe six modules Python cohésifs, chacun assumant une responsabilité unique :
+
+\begin{enumerate}
+  \item \textbf{\texttt{main.py}} (186 lignes) : initialise l'application FastAPI, configure le middleware CORS à partir de \texttt{CORS\_ORIGINS}, instancie un singleton \texttt{LDMEngine} et un \texttt{ExperimentRunner}, monte les répertoires statiques et expose les 9 routes REST avec traduction propre des exceptions (\texttt{400}, \texttt{404}, \texttt{500}).
+  \item \textbf{\texttt{schemas.py}} (303 lignes) : définit les contrats d'entrée/sortie en Pydantic v2. On y trouve notamment le type littéral \texttt{SchedulerName = Literal["DDIM", "Euler", "DPM-Solver++", "PNDM"]}, les validateurs de résolution multiple de 8 (\texttt{validate\_multiple\_of\_eight}), et les schémas structurés pour les générations, clichés latents, campagnes d'expériences et métriques LoRA.
+  \item \textbf{\texttt{ldm\_engine.py}} (751 lignes) : cœur algorithmique du système. Il gère le chargement paresseux du pipeline \texttt{runwayml/stable-diffusion-v1-5}, la détection automatique CUDA/CPU, la bascule dynamique des \emph{schedulers} via \texttt{SCHEDULER\_REGISTRY}, la synchronisation GPU pour la mesure exacte du temps d'inférence et du pic VRAM (\texttt{torch.cuda.max\_memory\_allocated()}), l'extraction des tenseurs latents $z_t$ et leur décodage VAE, ainsi que le chargement/déchargement à chaud des adaptateurs LoRA et la génération des figures comparatives Avant/Après. Un verrou \texttt{threading.Lock()} protège l'accès concurrent au pipeline GPU.
+  \item \textbf{\texttt{experiments.py}} (415 lignes) : implémente \texttt{ExperimentRunner} (utilisable aussi bien via HTTP que par interface CLI \texttt{python -m app.experiments}). Il exécute automatiquement une campagne complète à \emph{seed} fixe (4 schedulers, 4 valeurs de CFG, 3 résolutions et 1 capture latente), génère les planches comparatives Matplotlib et sauvegarde \texttt{metrics.json} / \texttt{metrics.csv}. Sa méthode \texttt{load\_saved\_results()} scanne les dossiers existants \textbf{sans jamais charger le modèle GPU}.
+  \item \textbf{\texttt{lora\_trainer.py}} (406 lignes) : script d'entraînement autonome combinant \texttt{peft}, \texttt{diffusers} et \texttt{accelerate}. Il implémente la classe \texttt{DomainImageTextDataset} (lecture de \texttt{metadata.jsonl}, recadrage carré centré, redimensionnement bicubique et normalisation dans $[-1, 1]$), gèle le VAE, CLIP et les poids de base du U-Net, injecte les adaptateurs LoRA sur \texttt{["to\_q", "to\_k", "to\_v", "to\_out.0"]}, optimise la perte MSE latente avec \texttt{AdamW} et \texttt{CosineAnnealingLR}, puis exporte les poids au format Diffusers \texttt{.safetensors}, \texttt{training\_loss.json} et \texttt{training\_loss\_curve.png}.
+  \item \textbf{\texttt{fetch\_dataset\_images.py}} (478 lignes) : outil reproductible de préparation du dataset \texttt{zellige\_m2i} supportant quatre modes (\texttt{auto}, \texttt{procedural}, \texttt{web}, \texttt{synthetic}). Le générateur procédural sur-échantillonne les géométries à $2\times$ (anti-crénelage Lanczos) et applique un léger grain et dégradé lumineux simulant l'émail céramique artisanal, puis vérifie l'intégrité des 40 paires image/légende.
+\end{enumerate}
+
+\section{Contrat d'API REST}
+
+Le tableau~\ref{tab:api_routes} synthétise l'ensemble des endpoints exposés par FastAPI (accessibles également via la documentation interactive Swagger \texttt{/docs}).
+
+\begin{table}[H]
+  \centering
+  \caption{Inventaire des endpoints REST de l'API \textbf{LDM Studio}.}
+  \label{tab:api_routes}
+  \begin{tabularx}{\textwidth}{@{} >{\bfseries\color{umpteal}}p{1.4cm} p{5.8cm} X @{}}
+    \toprule
+    \textbf{Méthode} & \textbf{Route} & \textbf{Fonctionnalité et artefacts produits} \\
+    \midrule
+    GET & \path{/api/health} & État du serveur, périphérique actif (\texttt{cuda}/\texttt{cpu}), nom du GPU, \texttt{dtype}, \texttt{model\_id} et état de chargement. \\
+    GET & \path{/api/schedulers} & Liste des 4 \emph{schedulers} supportés, classes Diffusers, descriptions et nombres d'étapes recommandés. \\
+    POST & \path{/api/generate} & Synthèse \emph{Prompt $\rightarrow$ Image} (support optionnel de \texttt{lora\_name} et \texttt{lora\_scale}) avec latence et pic VRAM. \\
+    POST & \path{/api/latent-evolution} & Capture de 3 à 10 clichés intermédiaires $z_t$, projection RGB, décodage VAE $\mathcal{D}(z_t)$ et planche récapitulative. \\
+    POST & \path{/api/experiments/run} & Lance la campagne automatisée complète (11 images + évolution latente + grilles + JSON/CSV). \\
+    GET & \path{/api/experiments/results} & Charge un \emph{run} sauvegardé dans \path{outputs/experiments/} sans solliciter le GPU (filtre optionnel \texttt{run\_id}). \\
+    GET & \path{/api/lora/models} & Liste les adaptateurs LoRA présents dans \path{lora_weights/} et leurs métadonnées si disponibles. \\
+    POST & \path{/api/lora/compare} & Génère côte à côte le modèle de base et le modèle spécialisé LoRA à prompt et \emph{seed} identiques. \\
+    GET & {\footnotesize\path{/api/lora/training-metrics/{name}}} & Renvoie l'historique complet \path{training_loss.json} et l'URL de la courbe de convergence PNG. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Gestion matérielle adaptative et chargement paresseux}
+
+Le moteur \texttt{LDMEngine} intègre plusieurs mécanismes essentiels pour assurer son exécution robuste sur des configurations matérielles hétérogènes :
+\begin{itemize}
+  \item \textbf{Chargement paresseux (\emph{lazy loading})} : au démarrage de FastAPI, aucun poids Stable Diffusion n'est chargé en mémoire. La méthode \texttt{ensure\_loaded()} n'est invoquée que lors de la première requête de génération, ce qui rend l'exploration de l'interface, des expériences sauvegardées et des courbes LoRA instantanée sur un ordinateur portable sans GPU dédié.
+  \item \textbf{Bascule transparente CUDA / CPU} : lorsque \texttt{LDM\_DEVICE=auto}, la disponibilité de CUDA active automatiquement le type \texttt{torch.float16} (avec repli sur les poids par défaut si un \emph{checkpoint} ne publie pas de variante \texttt{fp16} explicite) ainsi que \texttt{torch.backends.cuda.matmul.allow\_tf32 = True}. En l'absence de GPU, le moteur bascule sur CPU en \texttt{torch.float32}.
+  \item \textbf{Optimisations mémoire VRAM} : activation systématique de \texttt{enable\_attention\_slicing()} et de \texttt{enable\_vae\_slicing()} sur GPU afin de réduire le pic d'allocation lors du calcul d'attention et du décodage de résolutions étendues (telles que $768\times 512$).
+  \item \textbf{Sécurité des chemins LoRA} : la méthode \texttt{\_resolve\_lora\_dir()} rejette tout nom d'adaptateur contenant des séparateurs de répertoire (\texttt{/}, \texttt{\textbackslash}, \texttt{..}) et vérifie l'appartenance stricte au répertoire parent \texttt{lora\_weights/}, prévenant toute traversée de répertoire (\emph{path traversal}).
+\end{itemize}
+
+\section{Conception de l'interface utilisateur React}
+
+Le frontend (\texttt{frontend/src/App.jsx}) offre un bandeau supérieur affichant l'état système en temps réel (GPU/CPU, précision, modèle actif) et une navigation claire en trois onglets complémentaires, s'appuyant sur le client centralisé \texttt{services/api.js} :
+\begin{enumerate}
+  \item \textbf{Générateur \emph{Prompt $\rightarrow$ Image} (\texttt{GeneratorTab.jsx})} : propose quatre préréglages thématiques représentatifs (\emph{Architecture Marocaine}, \emph{Paysage Impressionniste}, \emph{Portrait Cinématique}, \emph{Sci-Fi Concept Art}), la saisie du prompt positif et négatif, le choix du \emph{scheduler}, des curseurs pour \emph{steps} et \emph{guidance\_scale}, quatre résolutions compatibles $f=8$ ($384\times 384$, $512\times 512$, $768\times 512$, $512\times 768$), le contrôle du \emph{seed} (fixe ou aléatoire), l'historique local des 8 dernières générations et le déclenchement direct de l'analyse d'espace latent.
+  \item \textbf{Étude Expérimentale \& Espace Latent (\texttt{ExperimentsTab.jsx})} : permet soit de consulter immédiatement les campagnes sauvegardées dans \texttt{outputs/experiments/} (sélecteur de \texttt{run\_id}, grilles par catégorie, tableau filtrable des métriques, liens de téléchargement JSON/CSV), soit de lancer une nouvelle campagne directement depuis l'interface.
+  \item \textbf{Fine-tuning LoRA — Avant / Après (\texttt{LoraTab.jsx})} : détecte les adaptateurs disponibles dans \texttt{lora\_weights/}, affiche un graphique vectoriel SVG interactif de la courbe de perte MSE et de sa moyenne mobile EMA (\texttt{LossChartSvg}), les hyperparamètres d'entraînement (rang $r$, $\alpha$, nombre d'images, temps, \emph{loss} finale), et exécute la génération comparative côte à côte à l'échelle \texttt{lora\_scale} souhaitée.
+\end{enumerate}
+
+\section{Organisation collaborative en binôme et conteneurisation}
+
+Le dépôt a été explicitement pensé pour un travail en binôme efficace entre un poste de développement sans gros GPU (\textbf{Membre A}) et une station équipée d'un GPU NVIDIA RTX (\textbf{Membre B}) :
+\begin{itemize}
+  \item Les campagnes expérimentales génèrent des dossiers autonomes et horodatés dans \path{backend/outputs/experiments/<run_id>/}.
+  \item Les adaptateurs LoRA sont extrêmement compacts (\textbf{6,41~Mo} pour \path{zellige_m2i_r8/pytorch_lora_weights.safetensors}), accompagnés de leur historique \path{training_loss.json} (59~Ko) et courbe PNG (149~Ko), ce qui permet un échange immédiat par archive ou dépôt Git.
+  \item Le fichier \path{docker-compose.yml} orchestre deux conteneurs (\texttt{ldm-backend} exposé sur le port \texttt{8000} et \texttt{ldm-frontend} servi par Nginx sur le port \texttt{8080}) avec montage de volumes persistants (\texttt{outputs}, \texttt{lora\_weights}, \texttt{datasets}, et cache Hugging Face \texttt{hf\_cache}). La configuration Nginx prévoit des délais d'attente de \texttt{600~s} sur \texttt{/api/} afin d'absorber les campagnes longues, ainsi qu'une taille maximale de requête de \texttt{50~Mo}.
+\end{itemize}

@@ -1,0 +1,25 @@
+\chapter{Conclusion générale et perspectives}
+
+\section{Bilan des travaux réalisés}
+
+Au terme de ce projet réalisé dans le cadre du module \textbf{Traitement d'Image} (Master M2I, Faculté des Sciences d'Oujda — Université Mohammed Premier), nous avons conçu, implémenté et analysé de manière rigoureuse \textbf{LDM Studio}, une plateforme complète consacrée exclusivement à la \textbf{synthèse d'images \emph{Prompt $\rightarrow$ Image}} par modèles de diffusion latente.
+
+Les principaux acquis de ce travail peuvent être synthétisés en cinq points :
+\begin{itemize}
+  \item \textbf{Maîtrise théorique et algorithmique} : formalisation complète de la chaîne LDM (compression perceptuelle VAE $f=8$ réduisant la dimensionnalité d'un facteur 48, diffusion directe/inverse dans l'espace latent, conditionnement textuel CLIP par \emph{Cross-Attention}, extrapolation CFG, résolution ODE par quatre \emph{schedulers} et adaptation matricielle de faible rang LoRA).
+  \item \textbf{Architecture logicielle modulaire et collaborative} : réalisation d'un backend FastAPI typé (Pydantic v2, 9 routes REST, chargement paresseux, détection CUDA/CPU, sécurité des chemins) couplé à une interface React/Tailwind en trois onglets et conteneurisé sous Docker Compose avec Nginx.
+  \item \textbf{Observabilité de l'espace latent} : développement d'un mécanisme de capture des tenseurs $z_t$, de projection linéaire RGB normalisée par percentiles ($2\,\%$--$98\,\%$) et de décodage parallèle VAE $\mathcal{D}(z_t)$.
+  \item \textbf{Spécialisation réussie sur un patrimoine marocain} : constitution et validation d'un dataset de 40 images RGB $512\times 512$ de zellige marocain (\texttt{zellige\_m2i}), entraînement LoRA sur GPU \textbf{NVIDIA GeForce RTX 4060 Ti} en 787,17~s (\num{1594368} paramètres entraînables, fichier \texttt{.safetensors} de \textbf{6,41~Mo}, perte MSE finale 0,017245, médiane globale 0,016311).
+  \item \textbf{Validation quantitative Avant/Après} : mise en évidence d'un surcoût de latence négligeable (+2,8~\%, de 0,72~s à 0,74~s) et d'un enrichissement ornemental localisé mesuré par carte de différence RGB ($\text{MAE}=32{,}06$, $\text{RMSE}=47{,}00$, $\text{PSNR}=14{,}69$~dB, glissement vers le bleu/émeraude $\Delta R=-8{,}47$, $\Delta G=+4{,}43$, $\Delta B=+3{,}11$).
+\end{itemize}
+
+\section{Perspectives scientifiques et techniques}
+
+Plusieurs axes d'amélioration naturels prolongent directement ce travail :
+\begin{enumerate}
+  \item \textbf{Exécution complète et archivage de la campagne \texttt{experiments.py}} : lancer sur la RTX 4060~Ti le script CLI avec \emph{seed} fixe afin de produire et d'intégrer au dépôt les tableaux mesurés de latence, de VRAM et les planches visuelles comparant \texttt{DDIM}, \texttt{Euler}, \texttt{DPM-Solver++}, \texttt{PNDM}, les quatre niveaux de CFG et les trois résolutions spatiales.
+  \item \textbf{Intégration de métriques d'évaluation automatiques} : enrichir \texttt{experiments.py} par le calcul du \emph{CLIP-Score} (mesure objective de l'alignement sémantique prompt-image), de la netteté fréquentielle et, sur des lots multi-\emph{seeds}, du \emph{FID} et du \emph{SSIM}.
+  \item \textbf{Enrichissement photographique du dataset LoRA} : compléter ou remplacer les motifs procéduraux par un corpus curaté de photographies réelles de zellige (Fès, Meknès, Marrakech, Oujda) et étudier l'impact du rang LoRA ($r \in \{4, 8, 16\}$) ainsi que de l'inclusion d'un fine-tuning léger de l'encodeur textuel (\emph{DreamBooth} / \emph{Textual Inversion}).
+  \item \textbf{Contrôle géométrique avancé} : adjoindre des modules de guidage spatial tels que \emph{ControlNet} (bords Canny, cartes de profondeur) ou \emph{IP-Adapter} tout en restant dans le cadre de la génération conditionnée, afin de guider avec précision les symétries architecturales et les portraits.
+  \item \textbf{Montée en gamme architecturale} : évaluer la migration du moteur vers des générations plus récentes telles que \emph{SDXL} (espace latent plus grand, double encodeur texte CLIP) ou des modèles à \emph{Flow Matching} / transformeurs de diffusion (\emph{DiT}), afin de réduire drastiquement les artefacts anatomiques observés en $512\times 512$ et d'améliorer le rendu typographique.
+\end{enumerate}

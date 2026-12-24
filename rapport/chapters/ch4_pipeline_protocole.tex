@@ -1,0 +1,134 @@
+\chapter{Pipeline \texorpdfstring{\emph{Prompt $\rightarrow$ Image}}{Prompt -> Image}, espace latent et protocole expérimental}
+
+Ce chapitre détaille le déroulement opérationnel de la génération \emph{Prompt $\rightarrow$ Image}, la méthode retenue pour inspecter visuellement la dynamique de l'espace latent, le protocole d'expérimentation automatisé à \emph{seed} fixe ainsi que la construction et la validation du jeu de données de spécialisation \texttt{zellige\_m2i}.
+
+\section{Chaîne complète de génération \texorpdfstring{\emph{Prompt $\rightarrow$ Image}}{Prompt -> Image}}
+
+Lorsqu'un utilisateur soumet une requête \texttt{POST /api/generate}, le moteur \texttt{LDMEngine.generate\_image()} exécute de manière déterministe et verrouillée (\texttt{threading.Lock}) les étapes suivantes :
+\begin{enumerate}
+  \item \textbf{Validation des paramètres (Pydantic v2)} : vérification de la longueur du prompt (1 à 1000 caractères), de la plage de \texttt{num\_inference\_steps} ($[5, 100]$), de \texttt{guidance\_scale} ($[1{,}0;\, 20{,}0]$), des dimensions $W, H \in [256, 1024]$ multiples de 8, et du facteur \texttt{lora\_scale} $\in [0{,}0;\, 1{,}0]$.
+  \item \textbf{Configuration du \emph{scheduler} et de l'adaptateur LoRA} : réinstanciation légère du \emph{scheduler} sélectionné (\texttt{DDIM}, \texttt{Euler}, \texttt{DPM-Solver++} ou \texttt{PNDM}) depuis \texttt{\_base\_scheduler\_config} sans recharger les poids du modèle. Si \texttt{lora\_name} est renseigné, l'adaptateur correspondant est chargé ; sinon, tout adaptateur actif est proprement déchargé via \texttt{unload\_lora\_weights()}.
+  \item \textbf{Initialisation stochastique contrôlée} : création d'un objet \texttt{torch.Generator(device=self.device)} initialisé au \emph{seed} fourni, garantissant une reproductibilité bit-à-bit du tenseur de bruit initial $z_T \sim \mathcal{N}(0, \mathbf{I})$ lors des études comparatives.
+  \item \textbf{Instrumentation mémoire et temporelle} : réinitialisation des compteurs CUDA (\path{torch.cuda.synchronize()} et \path{reset_peak_memory_stats()}), lancement de l'inférence sous \path{torch.inference_mode()}, puis mesure de la latence totale $t_{\mathrm{inf}}$ et du temps moyen par étape $t_{\mathrm{step}} = t_{\mathrm{inf}} / N$, ainsi que de la VRAM allouée et du pic VRAM (en Mo).
+  \item \textbf{Persistance et réponse typée} : sauvegarde de l'image PNG dans \texttt{backend/outputs/generated/} sous un identifiant horodaté unique (\texttt{gen\_YYYYMMDD\_HHMMSS\_<id>.png}) et renvoi du schéma \texttt{GenerateResponse}.
+\end{enumerate}
+
+\section{Inspection de l'espace latent ($z_t \rightarrow \mathcal{D}(z_t)$)}
+
+Afin de rendre observable la convergence interne du modèle de diffusion, la méthode \texttt{capture\_latent\_evolution()} intercepte les tenseurs intermédiaires $z_t \in \mathbb{R}^{1 \times 4 \times H/8 \times W/8}$ au moyen du mécanisme officiel \texttt{callback\_on\_step\_end} de Diffusers.
+
+Un nombre configurable $K \in [3, 10]$ (défaut $K = 6$) d'indices répartis uniformément entre la première étape ($0$) et l'étape finale ($N - 1$) est sélectionné par échantillonnage linéaire arrondi (\texttt{np.linspace}). Pour chaque cliché capturé, le moteur enregistre la forme du tenseur, sa moyenne $\mu(z_t)$, son écart-type $\sigma(z_t)$, et produit \textbf{deux visualisations complémentaires} :
+
+\subsection{Projection linéaire directe dans l'espace latent ($H/8 \times W/8$)}
+
+Un tenseur latent Stable Diffusion v1.x comportant 4 canaux (et non 3 canaux RGB), sa visualisation directe avant décodage VAE repose sur une projection linéaire standard vers RGB définie dans \texttt{ldm\_engine.py} :
+\begin{equation}
+  \mathbf{M}_{\mathrm{RGB}} =
+  \begin{pmatrix}
+     0{,}298 &  0{,}207 &  0{,}208 \\
+     0{,}187 &  0{,}286 &  0{,}173 \\
+    -0{,}158 &  0{,}189 &  0{,}264 \\
+    -0{,}184 & -0{,}271 & -0{,}473
+  \end{pmatrix} \in \mathbb{R}^{4 \times 3},
+  \qquad
+  I_{\mathrm{lat}}(u, v, d) = \sum_{c=1}^{4} z_t(c, u, v)\,\mathbf{M}_{\mathrm{RGB}}(c, d).
+\end{equation}
+Pour garantir un contraste exploitable sur toute la trajectoire de débruitage malgré les valeurs extrêmes du bruit initial, chaque image projetée subit un étirement dynamique robuste fondé sur les \textbf{percentiles 2~\% et 98~\%} ($p_2, p_{98}$) :
+\begin{equation}
+  \hat{I}_{\mathrm{lat}} = \mathrm{clip}\!\left(\frac{I_{\mathrm{lat}} - p_2}{p_{98} - p_2},\; 0,\; 1\right),
+\end{equation}
+avec repli sur la normalisation min-max classique si $p_{98} - p_2 < 10^{-5}$. Enfin, l'image est agrandie par interpolation au \textbf{plus proche voisin} (\texttt{NEAREST}) afin de conserver explicitement visible la granularité discrète de la grille latente $64\times 64$.
+
+\subsection{Décodage VAE intermédiaire $\mathcal{D}(z_t)$}
+
+En parallèle de la projection latente, chaque tenseur $z_t$ capturé est mis à l'échelle par $1/s$ puis traversé par le décodeur VAE $\mathcal{D}(\cdot)$ afin d'observer la traduction en espace pixels à chaque jalon du débruitage (figure~\ref{fig:latent_trajectory_diagram}).
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+    node distance=0.65cm and 0.65cm,
+    zbox/.style={draw=umpteal, rounded corners=2pt, fill=softteal, thick, minimum width=1.65cm, minimum height=0.85cm, align=center, font=\footnotesize},
+    pbox/.style={draw=umpnavy, rounded corners=2pt, fill=softbg, thick, minimum width=1.65cm, minimum height=0.85cm, align=center, font=\footnotesize},
+    arrow/.style={-{Stealth[length=2.0mm]}, thick, color=umpteal},
+    darrow/.style={-{Stealth[length=2.0mm]}, thick, color=umpnavy}
+  ]
+    \node[zbox] (z1) {$z_{t_1}$\\{\tiny étape 1 (bruit)}};
+    \node[zbox, right=0.55cm of z1] (z2) {$z_{t_2}$\\{\tiny structure}};
+    \node[zbox, right=0.55cm of z2] (z3) {$z_{t_k}$\\{\tiny composition}};
+    \node[zbox, right=0.55cm of z3] (z4) {$z_{0}$\\{\tiny étape finale}};
+
+    \node[pbox, below=0.9cm of z1] (p1) {$\mathcal{D}(z_{t_1})$\\{\tiny texture bruitée}};
+    \node[pbox, below=0.9cm of z2] (p2) {$\mathcal{D}(z_{t_2})$\\{\tiny formes globales}};
+    \node[pbox, below=0.9cm of z3] (p3) {$\mathcal{D}(z_{t_k})$\\{\tiny détails sémant.}};
+    \node[pbox, below=0.9cm of z4, fill=white, very thick] (p4) {$\hat{x}=\mathcal{D}(z_0)$\\{\tiny image nette}};
+
+    \draw[arrow] (z1) -- (z2);
+    \draw[arrow] (z2) -- node[above, font=\scriptsize]{$\dots$} (z3);
+    \draw[arrow] (z3) -- (z4);
+
+    \foreach \i in {1,2,3,4} {
+      \draw[darrow] (z\i) -- node[right, font=\tiny]{VAE $\mathcal{D}$ / RGB} (p\i);
+    }
+
+    \node[left=0.35cm of z1, font=\footnotesize\bfseries\color{umpteal}, align=right] {Espace latent\\$4{\times}64{\times}64$};
+    \node[left=0.35cm of p1, font=\footnotesize\bfseries\color{umpnavy}, align=right] {Espace pixels\\$3{\times}512{\times}512$};
+  \end{tikzpicture}
+  \caption{Double représentation capturée par \texttt{capture\_latent\_evolution()} : évolution statistique et spatiale des tenseurs latents $z_t$ (en haut) et décodage perceptuel simultané $\mathcal{D}(z_t)$ (en bas).}
+  \label{fig:latent_trajectory_diagram}
+\end{figure}
+
+\section{Protocole d'étude expérimentale automatisée}
+
+Le module \texttt{experiments.py} formalise un banc d'essais reproductible à \textbf{seed fixe} (défaut \texttt{seed = 42}, \texttt{steps = 30}) s'appuyant sur un prompt architectural riche :
+\begin{quote}
+  \small\textit{« A futuristic Moroccan courtyard library at golden hour, intricate zellige geometry, warm volumetric sunlight, architectural photography, 8k, highly detailed »}
+\end{quote}
+Le prompt négatif par défaut écarte les défauts courants : \textit{« blurry, low quality, distorted, deformed, watermark, text, artifacts »}. Chaque campagne exécute séquentiellement quatre blocs (11 images comparatives + 1 trajectoire latente) résumés dans le tableau~\ref{tab:exp_protocol}.
+
+\begin{table}[H]
+  \centering
+  \caption{Plan d'expériences automatisé implémenté dans \texttt{backend/app/experiments.py}.}
+  \label{tab:exp_protocol}
+  \begin{tabularx}{\textwidth}{@{} >{\bfseries\color{umpnavy}}p{3.2cm} p{4.2cm} p{2.0cm} X @{}}
+    \toprule
+    \textbf{Axe étudié} & \textbf{Valeurs balayées} & \textbf{Nb. d'images} & \textbf{Variable(s) mesurée(s) / Objectif} \\
+    \midrule
+    Comparaison des \emph{schedulers} & DDIM, Euler, DPM-Solver++, PNDM & 4 & Qualité perceptuelle, netteté des motifs, latence totale, temps/étape et pic VRAM à $512\times 512$, CFG~=~7,5. \\
+    Impact du CFG ($w$) & $w \in \{3{,}0;\; 7{,}5;\; 12{,}0;\; 16{,}0\}$ & 4 & Compromis fidélité textuelle vs.\ saturation / artefacts à \emph{scheduler} fixe (\texttt{DPM-Solver++}). \\
+    Passage à l'échelle spatiale & $384\times 384$, $512\times 512$, $768\times 512$ & 3 & Impact de la taille latente ($48{\times}48$, $64{\times}64$, $96{\times}64$) sur la VRAM et la latence (coût quadratique de l'attention). \\
+    Évolution latente & 6 clichés répartis sur 30 étapes & $6\times 2$ vues & Trajectoire $z_t$ (moyenne, $\sigma$, RGB) et décodage $\mathcal{D}(z_t)$ + planche récapitulative. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+À l'issue de chaque campagne, l'ensemble des métriques est persisté dans \texttt{metrics.json} (structure hiérarchique complète compatible Pydantic) et \texttt{metrics.csv} (tableau plat prêt pour l'analyse statistique).
+
+\section{Constitution et validation du dataset \texttt{zellige\_m2i}}
+
+Pour évaluer la spécialisation LoRA sur un patrimoine visuel marocain emblématique pertinent dans le contexte de l'UMP d'Oujda, un jeu de données dédié de \textbf{40 images RGB $512\times 512$} (\texttt{backend/datasets/zellige\_m2i/}) a été constitué via le script \texttt{fetch\_dataset\_images.py}.
+
+\subsection{Diversité géométrique, chromatique et ancrage lexical}
+
+Le générateur procédural combine de manière déterministe trois axes de variation afin d'éviter le surapprentissage sur un motif unique :
+\begin{itemize}
+  \item \textbf{5 familles géométriques de tessellation} : étoile \emph{khatam} à 8 branches (\texttt{khatam\_8}), rosace radiale à 12 branches (\texttt{rosette\_12}), grille octogonale à cabochons en losange (\texttt{octagonal\_grid}), médaillon central à 16 branches avec bordure mosaïque (\texttt{medallion\_arch}), et chevrons/losanges diagonaux entrelacés (\texttt{chevron\_weave}).
+  \item \textbf{5 palettes d'émaux céramiques authentiques} : \emph{Fès Cobalt \& Ivory}, \emph{Marrakech Terracotta \& Turquoise}, \emph{Meknès Emerald \& Honey}, \emph{Chefchaouen Azure \& Mint}, et \emph{Alhambra Andalusian}.
+  \item \textbf{4 ambiances lumineuses} : lumière naturelle de patio, lumière dorée (\emph{golden hour}), éclairage diffus de riad et éclairage muséal zénithal.
+\end{itemize}
+
+Chaque image est associée dans \texttt{metadata.jsonl} à une légende alignée contenant un \textbf{jeton rare d'ancrage} \texttt{<sks>} (technique issue des travaux de personnalisation de diffusion). Par exemple :
+\begin{lstlisting}[language={}, caption={Extrait des premières entrées de \texttt{backend/datasets/zellige\_m2i/metadata.jsonl}.}]
+{"file_name": "img01.png", "text": "a photo of <sks> moroccan zellige geometric mosaic tilework, 8-pointed khatam star and cross tessellation, cobalt blue, deep sapphire, ivory white and emerald green ceramic glaze, natural courtyard daylight, macro architectural photography"}
+{"file_name": "img02.png", "text": "a photo of <sks> moroccan zellige geometric mosaic tilework, 8-pointed khatam star and cross tessellation, warm terracotta, turquoise teal, saffron ochre and cream ceramic glaze, warm golden hour sunlight, crisp ceramic glaze reflections"}
+\end{lstlisting}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{dataset_zellige_grid.png}
+  \caption{Échantillons représentatifs (10 images sur 40) du dataset \texttt{zellige\_m2i} couvrant les cinq familles de motifs géométriques et les cinq palettes céramiques marocaines.}
+  \label{fig:dataset_zellige}
+\end{figure}
+
+\subsection{Contrôle d'intégrité automatisé}
+
+Avant tout lancement d'entraînement LoRA, la qualité structurelle du dataset est vérifiée à la fois par \path{verify_dataset_integrity()} (intégré à \path{fetch_dataset_images.py}) et par l'utilitaire autonome \path{backend/datasets/sample_domain/verify_dataset.py}. Les contrôles portent sur la validité syntaxique JSONL, la présence des clés \texttt{file\_name} et \texttt{text}, l'existence effective et l'intégrité binaire de chaque PNG, le mode colorimétrique strict (\texttt{RGB}) et la résolution exacte ($512\times 512$). Les 40 échantillons \texttt{img01.png} à \texttt{img40.png} satisfont intégralement ces vérifications.

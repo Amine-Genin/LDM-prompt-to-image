@@ -1,0 +1,178 @@
+\chapter{Résultats expérimentaux, spécialisation LoRA et analyse critique}
+
+Ce chapitre présente exclusivement les \textbf{résultats réels et mesurés} présents dans les répertoires \texttt{backend/outputs/} et \texttt{backend/lora\_weights/zellige\_m2i\_r8/} du projet. Aucune métrique non exécutée n'est extrapolée ; les éléments encore en attente d'exportation sont explicitement signalés dans la section d'analyse critique.
+
+\section{Environnement matériel et logiciel d'exécution}
+
+La phase d'entraînement LoRA et les générations de validation ont été réalisées sur une station équipée d'un GPU dédié :
+\begin{table}[H]
+  \centering
+  \caption{Configuration matérielle et logicielle enregistrée lors de l'entraînement et des inférences.}
+  \label{tab:hardware_env}
+  \begin{tabularx}{\textwidth}{@{} >{\bfseries\color{umpnavy}}p{4.6cm} X @{}}
+    \toprule
+    \textbf{Paramètre} & \textbf{Valeur exacte enregistrée} \\
+    \midrule
+    Accélérateur GPU & \textbf{NVIDIA GeForce RTX 4060 Ti} (\texttt{device = "cuda"}) \\
+    Précision numérique & Demi-précision mixte \textbf{\texttt{fp16}} (calcul de la perte MSE en \texttt{float32}) \\
+    Modèle de base & \texttt{runwayml/stable-diffusion-v1-5} (VAE $f=8$, CLIP ViT-L/14, U-Net) \\
+    Bibliothèques Python clés & Pillow 11.0.0, Matplotlib 3.9.2, NumPy 2.1.3, Diffusers 0.31.0, PEFT 0.13.2 \\
+    Date d'exécution des essais & 24 décembre 2026 (\texttt{training\_loss.json} : 18:38~UTC) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Résultats qualitatifs de la génération \texorpdfstring{\emph{Prompt $\rightarrow$ Image}}{Prompt -> Image}}
+
+Le répertoire \texttt{backend/outputs/generated/} rassemble \textbf{13 images réelles} au format \textbf{RGB $512\times 512$} (poids compris entre 377~Ko et 530~Ko). La figure~\ref{fig:generated_gallery} présente une sélection représentative illustrant la polyvalence stylistique du modèle de base Stable Diffusion v1.5 piloté par \textbf{LDM Studio} : architecture en terre cuite et lumière rasante, peinture impressionniste au lac alpin, \emph{concept art} de serre futuriste, nature morte photoréaliste (pomme sur bois) et portraits animaliers.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.80\textwidth]{generated_gallery_grid.png}
+  \caption{Galerie de six images réelles $512\times 512$ générées par \textbf{LDM Studio} (\texttt{backend/outputs/generated/}), illustrant la diversité stylistique accessible par simple modification du prompt.}
+  \label{fig:generated_gallery}
+\end{figure}
+
+On observe également sur la figure~\ref{fig:generated_variations} la \textbf{stabilité structurelle} offerte par le maintien d'un cadrage latent proche : à travers trois générations successives d'un chiot en extérieur, la posture, la ligne de fuite de la route et la haie d'arrière-plan restent remarquablement cohérentes, tandis que les attributs fins (pelage, collier rouge, orientation de la tête) varient de manière naturelle et réaliste.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.98\textwidth]{generated_variations.png}
+  \caption{Trois générations réelles $512\times 512$ conservant la géométrie macroscopique de la scène (route, haie, posture) tout en modulant les attributs locaux (robe, collier, inclinaison du regard).}
+  \label{fig:generated_variations}
+\end{figure}
+
+\section{Analyse quantitative du fine-tuning LoRA \texttt{zellige\_m2i\_r8}}
+
+\subsection{Hyperparamètres et empreinte de l'adaptateur}
+
+L'adaptation LoRA a été exécutée sur l'intégralité du jeu de données \texttt{zellige\_m2i} (40 images) à l'aide de \texttt{backend/app/lora\_trainer.py}. Le tableau~\ref{tab:lora_hyperparams} regroupe l'ensemble des hyperparamètres et métriques globales extraits directement de \texttt{training\_loss.json}.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Hyperparamètres et métriques globales de l'entraînement LoRA \texttt{zellige\_m2i\_r8}.}
+  \label{tab:lora_hyperparams}
+  \begin{tabularx}{\textwidth}{@{} >{\bfseries\color{umpnavy}\raggedright\arraybackslash}p{3.9cm} >{\raggedright\arraybackslash}X >{\bfseries\color{umpnavy}\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{3.1cm} @{}}
+    \toprule
+    \textbf{Paramètre} & \textbf{Valeur} & \textbf{Métrique} & \textbf{Valeur} \\
+    \midrule
+    Rang LoRA ($r$) / $\alpha$ & 8 / 16 ($\alpha/r = 2$) & Paramètres entraînables & \num{1594368} ($\approx 0{,}19\,\%$) \\
+    Dropout LoRA & 0,05 & Taille \texttt{.safetensors} & \textbf{6,41~Mo} (\num{6414992}~o) \\
+    Couches ciblées & \texttt{to\_q, to\_k, to\_v, to\_out.0} & Durée d'entraînement & \textbf{787,17~s} (13~min~07~s) \\
+    Images / Résolution & 40 / $512\times 512$ & Étapes complétées & 500 / 500 \\
+    Batch / Accum. & 1 / 4 (effectif : 4) & Loss MSE finale & \textbf{0,017245} (étape~500) \\
+    LR initial / Scheduler & $10^{-4}$ / Cosinus & Loss MSE minimale & \textbf{0,001546} \\
+    Optimiseur / Seed & AdamW / 42 & Moyenne / Médiane & 0,036965 / 0,016311 \\
+    Précision mixte & \texttt{fp16} (RTX 4060 Ti) & Écart-type global & 0,064490 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{keybox}[Efficacité paramétrique et portabilité]
+  Avec seulement \num{1594368} paramètres entraînables, le fichier \texttt{pytorch\_lora\_weights.safetensors} ne pèse que \textbf{6,41~Mo} — soit une empreinte de stockage plus de \textbf{600 fois inférieure} à celle d'un modèle Stable Diffusion complet ($\approx 4$~Go en \texttt{fp32}). Cette légèreté rend immédiatement opérationnel l'échange des adaptateurs entre les deux membres du binôme.
+\end{keybox}
+
+\subsection{Dynamique de convergence et interprétation statistique}
+
+La figure~\ref{fig:lora_loss_analysis} trace l'évolution exacte des 500 mesures de la \emph{loss} MSE dans l'espace latent ainsi que sa moyenne mobile exponentielle (EMA, facteur 0,1), superposée au profil de décroissance du taux d'apprentissage \texttt{CosineAnnealingLR} (de $10^{-4}$ jusqu'à $10^{-5}$).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.86\textwidth]{lora_loss_analysis.png}
+  \caption{Courbe de convergence réelle du fine-tuning LoRA \texttt{zellige\_m2i\_r8} sur 500 étapes (haut : loss MSE brute, EMA et médiane globale ; bas : ordonnanceur cosinus \texttt{CosineAnnealingLR}).}
+  \label{fig:lora_loss_analysis}
+\end{figure}
+
+L'analyse détaillée par tranches d'étapes (tableau~\ref{tab:lora_phases} et figure~\ref{fig:lora_loss_boxplot}) révèle trois phénomènes caractéristiques des modèles de diffusion :
+
+\begin{table}[H]
+  \centering
+  \caption{Statistiques descriptives de la perte MSE par phase d'entraînement (\texttt{training\_loss.json}).}
+  \label{tab:lora_phases}
+  \begin{tabular}{@{} c S[table-format=1.5] S[table-format=1.5] S[table-format=1.5] S[table-format=1.5] S[table-format=1.5] @{}}
+    \toprule
+    \textbf{Tranche d'étapes} & {\textbf{Moyenne}} & {\textbf{Médiane}} & {\textbf{Minimum}} & {\textbf{Maximum}} & {\textbf{EMA fin de tranche}} \\
+    \midrule
+    1 -- 50    & 0.04665 & 0.02019 & 0.00275 & 0.44415 & 0.03620 \\
+    51 -- 100  & 0.04699 & 0.02085 & 0.00258 & 0.28279 & 0.05905 \\
+    101 -- 200 & 0.03619 & 0.01722 & 0.00324 & 0.29907 & 0.04088 \\
+    201 -- 300 & 0.03327 & 0.01471 & 0.00253 & 0.52344 & 0.03072 \\
+    301 -- 400 & 0.03491 & 0.01466 & 0.00155 & 0.60328 & 0.02893 \\
+    401 -- 500 & 0.03363 & 0.01658 & 0.00319 & 0.55802 & 0.06579 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.78\textwidth]{lora_loss_boxplot.png}
+  \caption{Distribution logarithmique de la perte MSE par phase d'entraînement. Les médianes (trait bleu) s'abaissent nettement dès l'étape 100 puis se stabilisent autour de $0{,}015$, tandis que les valeurs extrêmes restent liées à l'échantillonnage aléatoire de $t$.}
+  \label{fig:lora_loss_boxplot}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Baisse significative du niveau médian} : la médiane passe de $\approx 0{,}0205$ sur les 100 premières étapes à \textbf{0,0147} entre les étapes 201 et 400 (soit une réduction d'environ \textbf{28~\%}), confirmant l'assimilation effective des régularités géométriques et chromatiques du zellige.
+  \item \textbf{Origine des pics isolés (jusqu'à 0,60328 à l'étape 328)} : ces pics ne traduisent pas une divergence de l'optimiseur. Ils découlent directement de l'échantillonnage uniforme des pas de temps $t \in [0, 999]$ dans l'équation~\eqref{eq:ldm_loss} avec une petite taille de micro-batch (\texttt{batch\_size = 1}, accumulation sur 4 pas). Lorsqu'un micro-batch tire majoritairement de très grands ou de très petits $t$ sur une image fortement contrastée, l'erreur instantanée augmente fortement puis redescend immédiatement dès l'étape suivante.
+  \item \textbf{Léger rebond final de l'EMA (401--500)} : la moyenne reste très basse (0,03363) et l'étape 500 termine à 0,017245, mais un pic isolé à 0,55802 juste avant la fin tire ponctuellement la courbe EMA vers le haut (0,06579). Ce constat confirme l'importance d'évaluer la convergence sur la \emph{médiane} et sur la \emph{qualité visuelle générée} plutôt que sur la seule dernière valeur EMA.
+\end{itemize}
+
+\section{Comparaison Avant / Après fine-tuning LoRA}
+
+La comparaison complète enregistrée dans \path{backend/outputs/lora_comparisons/lora_cmp_20261224_192832_1d679a/} confronte, à prompt, \emph{seed} (\textbf{Seed = 42}) et \emph{scheduler} (\textbf{DPM-Solver++}) rigoureusement identiques, le modèle Stable Diffusion v1.5 de base et le même modèle enrichi de l'adaptateur \texttt{zellige\_m2i\_r8} (\texttt{lora\_scale = 0,85}).
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{lora_avant_apres_clean.png}
+  \caption{Évaluation comparative Avant / Après spécialisation LoRA (Seed~=~42, DPM-Solver++, $512\times 512$). À droite : carte de différence absolue par pixel $|\text{Après} - \text{Avant}|$ mettant en évidence la localisation spatiale précise de l'apport LoRA.}
+  \label{fig:lora_avant_apres}
+\end{figure}
+
+\subsection{Métriques quantitatives et interprétation en traitement d'image}
+
+Le tableau~\ref{tab:lora_cmp_metrics} récapitule les métriques de latence et de différence pixelique calculées directement sur les deux images RGB $512\times 512$ générées.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Métriques mesurées sur la paire Avant / Après LoRA (\texttt{lora\_cmp\_20261224\_192832\_1d679a}).}
+  \label{tab:lora_cmp_metrics}
+  \begin{tabularx}{\textwidth}{@{} >{\bfseries\color{umpnavy}}p{5.6cm} p{2.8cm} X @{}}
+    \toprule
+    \textbf{Indicateur} & \textbf{Valeur mesurée} & \textbf{Interprétation} \\
+    \midrule
+    Latence Base (LoRA désactivé) & 0,72~s & Inférence très rapide sur RTX 4060 Ti (\texttt{fp16}). \\
+    Latence LoRA (\texttt{lora\_scale = 0,85}) & 0,74~s & Surcoût négligeable : \textbf{+0,02~s (+2,8~\%)}. \\
+    MAE RGB (sur $[0, 255]$) & 32,06 & Modification substantielle du rendu texture/couleur. \\
+    RMSE RGB (sur $[0, 255]$) & 47,00 & Présence de variations locales marquées sur les motifs. \\
+    PSNR (Après vs.\ Avant) & 14,69~dB & Confirme un changement stylistique fort sans perte de structure. \\
+    Glissement moyen par canal ($\Delta R, \Delta G, \Delta B$) & $-8{,}47$ / $+4{,}43$ / $+3{,}11$ & Glissement chromatique net des terres cuites chaudes vers les émaux bleu cobalt, turquoise et émeraude. \\
+    Pixels avec écart moyen $> 20$ & 57,64~\% & Plus de la moitié de l'image bénéficie d'un raffinement tonal/textural. \\
+    Pixels avec écart moyen $> 50$ & 18,86~\% & Concentration des fortes modifications sur les panneaux décoratifs. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+La \textbf{carte de différence absolue} (panneau de droite de la figure~\ref{fig:lora_avant_apres}) constitue une preuve visuelle remarquable du bon fonctionnement de LoRA :
+\begin{itemize}
+  \item Les zones structurales majeures (intrados de l'arche principale, piliers sombres, sol lisse) demeurent quasi noires (faible écart), ce qui atteste la \textbf{préservation de la géométrie globale} fixée par le \emph{seed}~42 et le modèle de base.
+  \item Les écarts les plus intenses (teintes jaune/orange vif) se concentrent exactement sur l'\textbf{arche centrale du fond} (apparition d'un encadrement bleu turquoise lumineux), les \textbf{écoinçons mosaïqués} et les \textbf{panneaux sculptés latéraux} où les motifs géométriques deviennent nettement plus fins et contrastés.
+\end{itemize}
+
+\section{État des campagnes automatisées et analyse critique}
+
+Une démarche scientifique rigoureuse impose d'examiner avec transparence l'état complet des artefacts et les limites constatées :
+
+\begin{enumerate}
+  \item \textbf{Campagne comparative automatisée (\texttt{outputs/experiments/}) en attente d'export} : bien que l'ensemble du pipeline \texttt{experiments.py}, les routes API \texttt{/api/experiments/*} et l'interface \texttt{ExperimentsTab.jsx} soient intégralement implémentés et testés au niveau logiciel, aucun dossier \texttt{exp\_<run\_id>/metrics.json} n'a encore été archivé dans \texttt{backend/outputs/experiments/}. L'exécution complète des comparaisons chiffrées de \emph{schedulers}, CFG et résolutions constitue donc la toute première action prioritaire à finaliser sur la RTX 4060~Ti (cf.\ perspectives).
+  \item \textbf{Essais LoRA préliminaires incomplets} : dans \texttt{backend/outputs/lora\_comparisons/}, deux répertoires antérieurs (\texttt{185124} et \texttt{191936}) ne contiennent que l'image de base \texttt{01\_base\_avant\_lora}, traduisant des lancements interrompus avant le chargement de l'adaptateur finalisé. Seule la comparaison complète \texttt{192832} (avec image de base, image LoRA et grille comparative) a été retenue dans notre analyse.
+  \item \textbf{Artefacts anatomiques/faciaux en résolution standard} : comme illustré sur la figure~\ref{fig:sd_artifact}, lorsque un sujet humain occupe une faible fraction de l'image $512\times 512$ (par exemple un astronaute centré dans un large dôme), son visage ne dispose que de quelques pixels sur la grille latente $64\times 64$ ($f=8$). Cette contrainte fondamentale de l'espace compressé de Stable Diffusion v1.5 entraîne une déformation caractéristique des traits faciaux, confirmant l'intérêt de résolutions supérieures ($768+$), d'un recadrage portrait ou d'étapes ultérieures de restauration.
+  \item \textbf{Écart de domaine synthétique vs.\ photographique} : le dataset \texttt{zellige\_m2i} actuel ayant été peuplé en mode procédural hors-ligne (motifs géométriques vectoriels propres + texture de grain), l'adaptateur LoRA excelle sur la géométrie bidimensionnelle et les palettes émaillées mais n'a pas encore été exposé à la richesse des imperfections réelles (reflets spéculaires complexes, perspectives obliques, joints de mortier usés) présentes dans des photographies authentiques de Fès ou de Marrakech.
+  \item \textbf{Absence de métriques génératives distributionnelles} : l'évaluation qualitative et la comparaison pixelique Avant/Après (MAE/PSNR/glissement RGB) gagneront à être complétées par des scores sémantiques et distributionnels standards tels que le \emph{CLIP-Score} (alignement texte-image) et le \emph{FID} (sur un ensemble suffisant d'échantillons).
+\end{enumerate}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.34\textwidth]{sd_artifact_astronaut.png}
+  \caption{Illustration d'une limite connue de Stable Diffusion v1.5 en $512\times 512$ (\texttt{gen\_20261224\_185043\_066db7.png}) : la faible surface accordée au visage dans l'espace latent $64\times 64$ provoque une perte de fidélité anatomique.}
+  \label{fig:sd_artifact}
+\end{figure}

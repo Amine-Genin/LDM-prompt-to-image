@@ -1,0 +1,243 @@
+\documentclass[10pt,a4paper,oneside]{report}
+
+% ==============================================================================
+% Encodage, langue et polices
+% ==============================================================================
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+
+% ==============================================================================
+% Mise en page et géométrie
+% ==============================================================================
+\usepackage[
+  a4paper,
+  top=1.9cm,
+  bottom=1.9cm,
+  left=1.95cm,
+  right=1.95cm,
+  headheight=24pt
+]{geometry}
+\usepackage{setspace}
+\setstretch{1.08}
+\setlength{\parskip}{0.32em}
+\setlength{\parindent}{0pt}
+
+% ==============================================================================
+% Couleurs institutionnelles UMP (fidèles au modèle de page de garde)
+% ==============================================================================
+\usepackage[table]{xcolor}
+\definecolor{umpnavy}{HTML}{0B3D66}
+\definecolor{umpteal}{HTML}{0E6C88}
+\definecolor{slateink}{HTML}{1E293B}
+\definecolor{mutedgray}{HTML}{64748B}
+\definecolor{softbg}{HTML}{F1F5F9}
+\definecolor{softteal}{HTML}{ECFEFF}
+\definecolor{bordergray}{HTML}{CBD5E1}
+\definecolor{accentamber}{HTML}{B45309}
+\definecolor{codebg}{HTML}{F8FAFC}
+
+% ==============================================================================
+% Mathématiques, graphiques, tableaux et diagrammes
+% ==============================================================================
+\usepackage{amsmath,amssymb,amsfonts,mathtools}
+\usepackage[group-separator={\,}, output-decimal-marker={,}]{siunitx}
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\captionsetup{
+  font=small,
+  labelfont={bf,color=umpnavy},
+  textfont={color=slateink},
+  skip=6pt
+}
+
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{multirow}
+\renewcommand{\arraystretch}{1.22}
+
+\usepackage{tikz}
+\usetikzlibrary{
+  arrows.meta,
+  positioning,
+  shapes.geometric,
+  shapes.misc,
+  fit,
+  backgrounds,
+  calc,
+  decorations.pathreplacing
+}
+
+\usepackage{enumitem}
+\setlist[itemize]{leftmargin=1.4em, itemsep=0.25em, topsep=0.3em}
+\setlist[enumerate]{leftmargin=1.6em, itemsep=0.25em, topsep=0.3em}
+
+% ==============================================================================
+% Encadrés de mise en valeur
+% ==============================================================================
+\usepackage[most]{tcolorbox}
+\newtcolorbox{keybox}[1][]{
+  enhanced,
+  colback=softbg,
+  colframe=umpnavy,
+  boxrule=0.8pt,
+  leftrule=3.2pt,
+  arc=2pt,
+  top=7pt,
+  bottom=7pt,
+  left=10pt,
+  right=10pt,
+  fonttitle=\bfseries\small\color{umpnavy},
+  coltitle=umpnavy,
+  colbacktitle=softbg,
+  attach title to upper={\par\vspace{3pt}},
+  title={#1}
+}
+
+\newtcolorbox{notebox}[1][]{
+  enhanced,
+  colback=softteal,
+  colframe=umpteal,
+  boxrule=0.6pt,
+  leftrule=3pt,
+  arc=2pt,
+  top=6pt,
+  bottom=6pt,
+  left=9pt,
+  right=9pt,
+  fonttitle=\bfseries\small\color{umpteal},
+  coltitle=umpteal,
+  colbacktitle=softteal,
+  attach title to upper={\par\vspace{2pt}},
+  title={#1}
+}
+
+% ==============================================================================
+% Code source (listings)
+% ==============================================================================
+\usepackage{listings}
+\lstdefinestyle{ldmcode}{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\footnotesize\color{slateink},
+  keywordstyle=\color{umpnavy}\bfseries,
+  commentstyle=\color{mutedgray}\itshape,
+  stringstyle=\color{umpteal},
+  numberstyle=\tiny\color{mutedgray},
+  numbers=left,
+  stepnumber=1,
+  numbersep=8pt,
+  frame=single,
+  rulecolor=\color{bordergray},
+  breaklines=true,
+  breakatwhitespace=true,
+  showstringspaces=false,
+  tabsize=4,
+  captionpos=b,
+  xleftmargin=12pt,
+  framexleftmargin=8pt
+}
+\lstset{style=ldmcode}
+
+% ==============================================================================
+% Titres de chapitres et sections
+% ==============================================================================
+\usepackage{titlesec}
+\titleformat{\chapter}[display]
+  {\normalfont\color{umpnavy}}
+  {\hfill\fontsize{10.5}{12}\selectfont\bfseries\color{umpteal}\MakeUppercase{\chaptertitlename}\ \thechapter}
+  {3pt}
+  {\titlerule[1.1pt]\vspace{6pt}\raggedright\fontsize{17}{21}\selectfont\bfseries}
+  [\vspace{4pt}\color{bordergray}\titlerule]
+\titlespacing*{\chapter}{0pt}{-18pt}{12pt}
+
+\titleformat{\section}
+  {\normalfont\large\bfseries\color{umpnavy}}
+  {\thesection}{0.55em}{}
+\titlespacing*{\section}{0pt}{10pt}{4pt}
+
+\titleformat{\subsection}
+  {\normalfont\normalsize\bfseries\color{umpteal}}
+  {\thesubsection}{0.5em}{}
+\titlespacing*{\subsection}{0pt}{7pt}{3pt}
+
+\titleformat{\subsubsection}
+  {\normalfont\normalsize\bfseries\color{slateink}}
+  {\thesubsubsection}{0.6em}{}
+
+% ==============================================================================
+% En-têtes et pieds de page
+% ==============================================================================
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{mutedgray}\nouppercase{\leftmark}}
+\fancyhead[R]{\small\color{umpteal}\textbf{LDM Studio — Prompt $\rightarrow$ Image}}
+\fancyfoot[L]{\small\color{mutedgray}UMP — FSO | Master M2I — Traitement d'Image}
+\fancyfoot[R]{\small\color{umpnavy}\textbf{\thepage}}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{bordergray}\leaders\hrule height \headrulewidth\hfill}}
+\renewcommand{\footrulewidth}{0.4pt}
+\renewcommand{\footrule}{\hbox to\headwidth{\color{bordergray}\leaders\hrule height \footrulewidth\hfill}}
+
+\fancypagestyle{plain}{
+  \fancyhf{}
+  \fancyfoot[L]{\small\color{mutedgray}UMP — FSO | Master M2I — Traitement d'Image}
+  \fancyfoot[R]{\small\color{umpnavy}\textbf{\thepage}}
+  \renewcommand{\headrulewidth}{0pt}
+  \renewcommand{\footrulewidth}{0.4pt}
+}
+
+% ==============================================================================
+% Liens hypertextes et métadonnées PDF
+% ==============================================================================
+\usepackage{url}
+\usepackage[
+  colorlinks=true,
+  linkcolor=umpnavy,
+  citecolor=umpteal,
+  urlcolor=umpteal,
+  bookmarks=true,
+  bookmarksopen=true,
+  pdftitle={Rapport de Projet - LDM Studio Prompt to Image},
+  pdfauthor={Aymane Bensaadoun, Amine Genin},
+  pdfsubject={Master M2I - Module Traitement d'Image - UMP Oujda}
+]{hyperref}
+
+% ==============================================================================
+% Métadonnées éditables du rapport
+% ==============================================================================
+\newcommand{\encadrant}{Pr.~A.~Ait~Moussa}
+\newcommand{\anneeuniv}{2026 -- 2027}
+
+% ==============================================================================
+% Corps du document
+% ==============================================================================
+\begin{document}
+\color{slateink}
+
+% Page de garde (numérotation masquée)
+\input{chapters/page_de_garde}
+
+% Pages préliminaires (chiffres romains)
+\pagenumbering{roman}
+\input{chapters/preliminaires}
+
+% Corps principal (chiffres arabes)
+\cleardoublepage
+\pagenumbering{arabic}
+\input{chapters/ch1_introduction}
+\input{chapters/ch2_theorie_ldm}
+\input{chapters/ch3_architecture}
+\input{chapters/ch4_pipeline_protocole}
+\input{chapters/ch5_resultats}
+\input{chapters/ch6_conclusion}
+\input{chapters/bibliographie}
+
+\end{document}

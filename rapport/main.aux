@@ -1,0 +1,133 @@
+\relax 
+\providecommand \babel@aux [2]{\global \let \babel@toc \@gobbletwo }
+\@nameuse{bbl@beforestart}
+\catcode `:\active 
+\catcode `;\active 
+\catcode `!\active 
+\catcode `?\active 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\babel@aux{french}{}
+\@writefile{toc}{\contentsline {chapter}{Résumé}{i}{chapter*.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{Liste des abréviations}{vi}{chapter*.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {1}Introduction générale et contexte scientifique}{1}{chapter.1}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\@writefile{toc}{\contentsline {section}{\numberline {1.1}Contexte de la synthèse d'images à partir de texte}{1}{section.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {1.2}Article de référence et périmètre strict du projet}{1}{section.1.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {1.3}Problématique et verrous scientifiques}{1}{section.1.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {1.4}Objectifs et contributions du projet}{2}{section.1.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {1.5}Organisation du rapport}{2}{section.1.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {2}Fondements théoriques des Modèles de Diffusion Latente}{3}{chapter.2}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\@writefile{toc}{\contentsline {section}{\numberline {2.1}Des modèles génératifs classiques aux modèles de diffusion}{3}{section.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2.2}Compression perceptuelle par Auto-encodeur Variationnel (VAE)}{3}{section.2.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2.1}{\ignorespaces Architecture globale d'un Modèle de Diffusion Latente (LDM) conditionné par le texte, telle qu'implémentée dans \textbf  {LDM Studio} (adaptée de Rombach et al., CVPR~2022).}}{4}{figure.caption.6}\protected@file@percent }
+\providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
+\newlabel{fig:ldm_architecture}{{2.1}{4}{Architecture globale d'un Modèle de Diffusion Latente (LDM) conditionné par le texte, telle qu'implémentée dans \textbf {LDM Studio} (adaptée de Rombach et al., CVPR~2022)}{figure.caption.6}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {2.3}Processus de diffusion directe et inverse}{4}{section.2.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3.1}Diffusion directe (\emph  {Forward Process})}{4}{subsection.2.3.1}\protected@file@percent }
+\newlabel{eq:forward_closed_form}{{2.6}{4}{Diffusion directe (\emph {Forward Process})}{equation.2.6}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3.2}Diffusion inverse et fonction de perte $\mathcal  {L}_{\mathrm  {LDM}}$}{4}{subsection.2.3.2}\protected@file@percent }
+\newlabel{eq:ldm_loss}{{2.7}{4}{Diffusion inverse et fonction de perte $\mathcal {L}_{\mathrm {LDM}}$}{equation.2.7}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {2.4}Conditionnement multimodal par CLIP et \emph  {Cross-Attention}}{4}{section.2.4}\protected@file@percent }
+\citation{song2021ddim}
+\citation{karras2022edm}
+\citation{lu2022dpmsolver}
+\citation{liu2022pndm}
+\@writefile{toc}{\contentsline {section}{\numberline {2.5}\emph  {Classifier-Free Guidance} (CFG)}{5}{section.2.5}\protected@file@percent }
+\newlabel{eq:cfg}{{2.10}{5}{\texorpdfstring {\emph {Classifier-Free Guidance}}{Classifier-Free Guidance} (CFG)}{equation.2.10}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {2.6}Algorithmes d'échantillonnage (\emph  {Schedulers})}{5}{section.2.6}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2.1}{\ignorespaces Synthèse comparative théorique des quatre \emph  {schedulers} intégrés dans \textbf  {LDM Studio}.}}{5}{table.caption.7}\protected@file@percent }
+\newlabel{tab:schedulers_theory}{{2.1}{5}{Synthèse comparative théorique des quatre \emph {schedulers} intégrés dans \textbf {LDM Studio}}{table.caption.7}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {2.7}Adaptation efficace de domaine par LoRA}{6}{section.2.7}\protected@file@percent }
+\newlabel{eq:lora}{{2.11}{6}{Adaptation efficace de domaine par LoRA}{equation.2.11}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2.2}{\ignorespaces Schéma d'injection d'un adaptateur LoRA en parallèle d'une projection linéaire gelée $W_0$ dans les couches d'attention du U-Net. À l'initialisation, $B = 0$ garantit $\Delta W = 0$ et préserve intégralement le comportement du modèle de base.}}{6}{figure.caption.8}\protected@file@percent }
+\newlabel{fig:lora_diagram}{{2.2}{6}{Schéma d'injection d'un adaptateur LoRA en parallèle d'une projection linéaire gelée $W_0$ dans les couches d'attention du U-Net. À l'initialisation, $B = 0$ garantit $\Delta W = 0$ et préserve intégralement le comportement du modèle de base}{figure.caption.8}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {3}Analyse et architecture du système LDM Studio}{7}{chapter.3}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\@writefile{toc}{\contentsline {section}{\numberline {3.1}Vue d'ensemble et choix technologiques}{7}{section.3.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {3.1}{\ignorespaces Pile technologique complète du projet \textbf  {LDM Studio}.}}{7}{table.caption.9}\protected@file@percent }
+\newlabel{tab:tech_stack}{{3.1}{7}{Pile technologique complète du projet \textbf {LDM Studio}}{table.caption.9}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {3.2}Architecture logicielle globale}{7}{section.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3.3}Organisation détaillée du backend}{7}{section.3.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3.1}{\ignorespaces Architecture logicielle globale de \textbf  {LDM Studio} : découplage entre interface cliente, couche REST, moteur d'inférence/entraînement et artefacts persistants.}}{8}{figure.caption.10}\protected@file@percent }
+\newlabel{fig:system_architecture}{{3.1}{8}{Architecture logicielle globale de \textbf {LDM Studio} : découplage entre interface cliente, couche REST, moteur d'inférence/entraînement et artefacts persistants}{figure.caption.10}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {3.4}Contrat d'API REST}{8}{section.3.4}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {3.2}{\ignorespaces Inventaire des endpoints REST de l'API \textbf  {LDM Studio}.}}{9}{table.caption.11}\protected@file@percent }
+\newlabel{tab:api_routes}{{3.2}{9}{Inventaire des endpoints REST de l'API \textbf {LDM Studio}}{table.caption.11}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {3.5}Gestion matérielle adaptative et chargement paresseux}{9}{section.3.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3.6}Conception de l'interface utilisateur React}{9}{section.3.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3.7}Organisation collaborative en binôme et conteneurisation}{10}{section.3.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {4}Pipeline \emph  {Prompt $\rightarrow $ Image}, espace latent et protocole expérimental}{11}{chapter.4}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\@writefile{toc}{\contentsline {section}{\numberline {4.1}Chaîne complète de génération \emph  {Prompt $\rightarrow $ Image}}{11}{section.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4.2}Inspection de l'espace latent ($z_t \rightarrow \mathcal  {D}(z_t)$)}{11}{section.4.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2.1}Projection linéaire directe dans l'espace latent ($H/8 \times W/8$)}{11}{subsection.4.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2.2}Décodage VAE intermédiaire $\mathcal  {D}(z_t)$}{12}{subsection.4.2.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {4.1}{\ignorespaces Double représentation capturée par \texttt  {capture\_latent\_evolution()} : évolution statistique et spatiale des tenseurs latents $z_t$ (en haut) et décodage perceptuel simultané $\mathcal  {D}(z_t)$ (en bas).}}{12}{figure.caption.12}\protected@file@percent }
+\newlabel{fig:latent_trajectory_diagram}{{4.1}{12}{Double représentation capturée par \texttt {capture\_latent\_evolution()} : évolution statistique et spatiale des tenseurs latents $z_t$ (en haut) et décodage perceptuel simultané $\mathcal {D}(z_t)$ (en bas)}{figure.caption.12}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {4.3}Protocole d'étude expérimentale automatisée}{12}{section.4.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4.1}{\ignorespaces Plan d'expériences automatisé implémenté dans \texttt  {backend/app/experiments.py}.}}{12}{table.caption.13}\protected@file@percent }
+\newlabel{tab:exp_protocol}{{4.1}{12}{Plan d'expériences automatisé implémenté dans \texttt {backend/app/experiments.py}}{table.caption.13}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {4.4}Constitution et validation du dataset \texttt  {zellige\_m2i}}{12}{section.4.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.4.1}Diversité géométrique, chromatique et ancrage lexical}{13}{subsection.4.4.1}\protected@file@percent }
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {4.1}{\ignorespaces Extrait des premières entrées de \texttt  {backend/datasets/zellige\_m2i/metadata.jsonl}.}}{13}{lstlisting.4.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {4.2}{\ignorespaces Échantillons représentatifs (10 images sur 40) du dataset \texttt  {zellige\_m2i} couvrant les cinq familles de motifs géométriques et les cinq palettes céramiques marocaines.}}{13}{figure.caption.14}\protected@file@percent }
+\newlabel{fig:dataset_zellige}{{4.2}{13}{Échantillons représentatifs (10 images sur 40) du dataset \texttt {zellige\_m2i} couvrant les cinq familles de motifs géométriques et les cinq palettes céramiques marocaines}{figure.caption.14}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.4.2}Contrôle d'intégrité automatisé}{13}{subsection.4.4.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {5}Résultats expérimentaux, spécialisation LoRA et analyse critique}{14}{chapter.5}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\@writefile{toc}{\contentsline {section}{\numberline {5.1}Environnement matériel et logiciel d'exécution}{14}{section.5.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {5.1}{\ignorespaces Configuration matérielle et logicielle enregistrée lors de l'entraînement et des inférences.}}{14}{table.caption.15}\protected@file@percent }
+\newlabel{tab:hardware_env}{{5.1}{14}{Configuration matérielle et logicielle enregistrée lors de l'entraînement et des inférences}{table.caption.15}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {5.2}Résultats qualitatifs de la génération \emph  {Prompt $\rightarrow $ Image}}{14}{section.5.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5.1}{\ignorespaces Galerie de six images réelles $512\times 512$ générées par \textbf  {LDM Studio} (\texttt  {backend/outputs/generated/}), illustrant la diversité stylistique accessible par simple modification du prompt.}}{15}{figure.caption.16}\protected@file@percent }
+\newlabel{fig:generated_gallery}{{5.1}{15}{Galerie de six images réelles $512\times 512$ générées par \textbf {LDM Studio} (\texttt {backend/outputs/generated/}), illustrant la diversité stylistique accessible par simple modification du prompt}{figure.caption.16}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5.2}{\ignorespaces Trois générations réelles $512\times 512$ conservant la géométrie macroscopique de la scène (route, haie, posture) tout en modulant les attributs locaux (robe, collier, inclinaison du regard).}}{15}{figure.caption.17}\protected@file@percent }
+\newlabel{fig:generated_variations}{{5.2}{15}{Trois générations réelles $512\times 512$ conservant la géométrie macroscopique de la scène (route, haie, posture) tout en modulant les attributs locaux (robe, collier, inclinaison du regard)}{figure.caption.17}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {5.3}Analyse quantitative du fine-tuning LoRA \texttt  {zellige\_m2i\_r8}}{15}{section.5.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.3.1}Hyperparamètres et empreinte de l'adaptateur}{15}{subsection.5.3.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {5.2}{\ignorespaces Hyperparamètres et métriques globales de l'entraînement LoRA \texttt  {zellige\_m2i\_r8}.}}{16}{table.caption.18}\protected@file@percent }
+\newlabel{tab:lora_hyperparams}{{5.2}{16}{Hyperparamètres et métriques globales de l'entraînement LoRA \texttt {zellige\_m2i\_r8}}{table.caption.18}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.3.2}Dynamique de convergence et interprétation statistique}{16}{subsection.5.3.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5.3}{\ignorespaces Courbe de convergence réelle du fine-tuning LoRA \texttt  {zellige\_m2i\_r8} sur 500 étapes (haut : loss MSE brute, EMA et médiane globale ; bas : ordonnanceur cosinus \texttt  {CosineAnnealingLR}).}}{16}{figure.caption.19}\protected@file@percent }
+\newlabel{fig:lora_loss_analysis}{{5.3}{16}{Courbe de convergence réelle du fine-tuning LoRA \texttt {zellige\_m2i\_r8} sur 500 étapes (haut : loss MSE brute, EMA et médiane globale ; bas : ordonnanceur cosinus \texttt {CosineAnnealingLR})}{figure.caption.19}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {5.3}{\ignorespaces Statistiques descriptives de la perte MSE par phase d'entraînement (\texttt  {training\_loss.json}).}}{17}{table.caption.20}\protected@file@percent }
+\newlabel{tab:lora_phases}{{5.3}{17}{Statistiques descriptives de la perte MSE par phase d'entraînement (\texttt {training\_loss.json})}{table.caption.20}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5.4}{\ignorespaces Distribution logarithmique de la perte MSE par phase d'entraînement. Les médianes (trait bleu) s'abaissent nettement dès l'étape 100 puis se stabilisent autour de $0{,}015$, tandis que les valeurs extrêmes restent liées à l'échantillonnage aléatoire de $t$.}}{17}{figure.caption.21}\protected@file@percent }
+\newlabel{fig:lora_loss_boxplot}{{5.4}{17}{Distribution logarithmique de la perte MSE par phase d'entraînement. Les médianes (trait bleu) s'abaissent nettement dès l'étape 100 puis se stabilisent autour de $0{,}015$, tandis que les valeurs extrêmes restent liées à l'échantillonnage aléatoire de $t$}{figure.caption.21}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {5.4}Comparaison Avant / Après fine-tuning LoRA}{17}{section.5.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5.5}{\ignorespaces Évaluation comparative Avant / Après spécialisation LoRA (Seed~=~42, DPM-Solver++, $512\times 512$). À droite : carte de différence absolue par pixel $|\text  {Après} - \text  {Avant}|$ mettant en évidence la localisation spatiale précise de l'apport LoRA.}}{18}{figure.caption.22}\protected@file@percent }
+\newlabel{fig:lora_avant_apres}{{5.5}{18}{Évaluation comparative Avant / Après spécialisation LoRA (Seed~=~42, DPM-Solver++, $512\times 512$). À droite : carte de différence absolue par pixel $|\text {Après} - \text {Avant}|$ mettant en évidence la localisation spatiale précise de l'apport LoRA}{figure.caption.22}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.4.1}Métriques quantitatives et interprétation en traitement d'image}{18}{subsection.5.4.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {5.4}{\ignorespaces Métriques mesurées sur la paire Avant / Après LoRA (\texttt  {lora\_cmp\_20261224\_192832\_1d679a}).}}{18}{table.caption.23}\protected@file@percent }
+\newlabel{tab:lora_cmp_metrics}{{5.4}{18}{Métriques mesurées sur la paire Avant / Après LoRA (\texttt {lora\_cmp\_20261224\_192832\_1d679a})}{table.caption.23}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {5.5}État des campagnes automatisées et analyse critique}{19}{section.5.5}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5.6}{\ignorespaces Illustration d'une limite connue de Stable Diffusion v1.5 en $512\times 512$ (\texttt  {gen\_20261224\_185043\_066db7.png}) : la faible surface accordée au visage dans l'espace latent $64\times 64$ provoque une perte de fidélité anatomique.}}{19}{figure.caption.24}\protected@file@percent }
+\newlabel{fig:sd_artifact}{{5.6}{19}{Illustration d'une limite connue de Stable Diffusion v1.5 en $512\times 512$ (\texttt {gen\_20261224\_185043\_066db7.png}) : la faible surface accordée au visage dans l'espace latent $64\times 64$ provoque une perte de fidélité anatomique}{figure.caption.24}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {6}Conclusion générale et perspectives}{20}{chapter.6}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\@writefile{toc}{\contentsline {section}{\numberline {6.1}Bilan des travaux réalisés}{20}{section.6.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {6.2}Perspectives scientifiques et techniques}{20}{section.6.2}\protected@file@percent }
+\bibcite{ref_sasc2026}{1}
+\bibcite{rombach2022ldm}{2}
+\bibcite{ho2020ddpm}{3}
+\bibcite{song2021ddim}{4}
+\bibcite{ho2022cfg}{5}
+\bibcite{radford2021clip}{6}
+\bibcite{esser2021vqgan}{7}
+\bibcite{karras2022edm}{8}
+\bibcite{lu2022dpmsolver}{9}
+\bibcite{liu2022pndm}{10}
+\bibcite{hu2022lora}{11}
+\bibcite{ruiz2023dreambooth}{12}
+\bibcite{vonplaten2022diffusers}{13}
+\@writefile{toc}{\contentsline {chapter}{Bibliographie}{21}{chapter*.25}\protected@file@percent }
+\gdef \@abspage@last{28}

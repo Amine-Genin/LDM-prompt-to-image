@@ -1,0 +1,220 @@
+\chapter{Fondements théoriques des Modèles de Diffusion Latente}
+
+Ce chapitre pose le cadre mathématique et algorithmique des modèles de diffusion latente (\emph{Latent Diffusion Models}, LDM) qui sous-tendent le moteur \texttt{LDMEngine} et le module de spécialisation \texttt{lora\_trainer} implémentés dans notre projet.
+
+\section{Des modèles génératifs classiques aux modèles de diffusion}
+
+Un modèle génératif vise à apprendre une distribution de probabilité paramétrique $p_\theta(x)$ approchant la distribution réelle inconnue $q(x)$ d'un ensemble d'images naturelles $x \in \mathbb{R}^{3\times H\times W}$. Contrairement aux GAN qui reposent sur un jeu minimax souvent instable, et aux VAE simples dont la reconstruction en espace pixels tend à lisser les textures fines, les modèles probabilistes de diffusion par débruitage (\emph{Denoising Diffusion Probabilistic Models}, DDPM, Ho et al., 2020) décomposent la synthèse en une chaîne markovienne de petites transformations gaussiennes inversibles.
+
+Le principe fondamental consiste à :
+\begin{enumerate}
+  \item \textbf{Détruire progressivement la structure} d'une donnée réelle par ajouts successifs de bruit gaussien sur $T$ étapes (\emph{processus direct}).
+  \item \textbf{Apprendre un réseau de neurones} capable d'estimer le bruit ajouté à n'importe quelle étape $t \in \{1,\dots,T\}$ afin d'inverser cette trajectoire (\emph{processus inverse}).
+\end{enumerate}
+
+Toutefois, appliquer cette diffusion directement sur l'espace des pixels consomme la majorité de la capacité des réseaux à modéliser des détails perceptuellement imperceptibles (bruit haute fréquence imperceptible à l'œil humain). C'est précisément cette limitation qu'ont résolue Rombach et al.\ (CVPR~2022) en introduisant les \textbf{LDM}.
+
+\section{Compression perceptuelle par Auto-encodeur Variationnel (VAE)}
+
+Les modèles de diffusion latente séparent explicitement l'apprentissage en deux phases :
+\begin{itemize}
+  \item \textbf{Phase 1 — Compression perceptuelle} : un auto-encodeur variationnel $(\mathcal{E}, \mathcal{D})$, entraîné à l'aide d'une perte combinant reconstruction perceptuelle (LPIPS) et régularisation antagoniste locale, projette chaque image $x \in \mathbb{R}^{3\times H\times W}$ dans un tenseur latent compact :
+  \begin{equation}
+    z = \mathcal{E}(x) \in \mathbb{R}^{c \times h \times w}, \qquad h = \frac{H}{f}, \quad w = \frac{W}{f},
+  \end{equation}
+  où $f = 2^m$ est le facteur de sous-échantillonnage spatial et $c$ le nombre de canaux latents.
+  \item \textbf{Phase 2 — Diffusion sémantique dans l'espace latent} : le modèle de diffusion opère exclusivement sur $z$, puis l'image finale est restituée par le décodeur $\hat{x} = \mathcal{D}(z_0)$.
+\end{itemize}
+
+Dans l'architecture Stable Diffusion v1.5 utilisée par \textbf{LDM Studio}, on a $f = 8$ et $c = 4$. Le facteur de réduction dimensionnelle spatiale est donc considérable :
+\begin{equation}
+  \rho = \frac{3 \times H \times W}{4 \times (H/8) \times (W/8)} = \frac{3 \times 64}{4} = 48.
+\end{equation}
+Une image standard $512 \times 512 \times 3$ (\num{786432} scalaires) est ainsi représentée par un tenseur latent $64 \times 64 \times 4$ (\num{16384} scalaires), soit une compression exacte d'un facteur \textbf{48}. Cette réduction implique une contrainte géométrique directe sur l'API du projet : la largeur $W$ et la hauteur $H$ doivent impérativement être des \textbf{multiples de 8}.
+
+Afin de maintenir une variance proche de l'unité lors de l'entraînement du U-Net, les latents encodés sont multipliés par un facteur d'échelle fixe $s = \texttt{vae.config.scaling\_factor} \approx 0{,}18215$ à l'encodage, puis divisés par ce même facteur avant l'appel à $\mathcal{D}(\cdot)$ lors du décodage :
+\begin{equation}
+  z_0 = s \cdot \mathcal{E}(x), \qquad \hat{x} = \mathrm{clamp}\!\left(\frac{\mathcal{D}(z_0 / s) + 1}{2},\; 0,\; 1\right).
+\end{equation}
+
+\begin{figure}[H]
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[
+    node distance=0.85cm and 0.95cm,
+    box/.style={draw=umpnavy, rounded corners=3pt, fill=softbg, thick, minimum height=1.1cm, align=center, font=\small},
+    unetbox/.style={draw=umpteal, rounded corners=4pt, fill=softteal, very thick, minimum width=3.2cm, minimum height=1.9cm, align=center, font=\small},
+    condbox/.style={draw=accentamber, rounded corners=3pt, fill=orange!6, thick, minimum height=1.0cm, align=center, font=\small},
+    arrow/.style={-{Stealth[length=2.4mm]}, thick, color=umpnavy},
+    darrow/.style={-{Stealth[length=2.4mm]}, thick, dashed, color=umpteal}
+  ]
+    % Ligne principale : espace pixels -> latent -> diffusion -> pixels
+    \node[box, minimum width=1.6cm] (img) {Image\\$x$\\{\tiny $3{\times}H{\times}W$}};
+    \node[box, right=of img, minimum width=1.4cm] (enc) {VAE $\mathcal{E}$\\{\tiny $f = 8$}};
+    \node[box, right=of enc, minimum width=1.4cm] (z0) {$z_0$\\{\tiny $4{\times}\frac{H}{8}{\times}\frac{W}{8}$}};
+    \node[box, right=0.8cm of z0, minimum width=1.1cm, fill=white] (diff) {Bruit\\$q(z_t|z_0)$};
+    \node[unetbox, right=0.9cm of diff] (unet) {\textbf{U-Net $\epsilon_\theta(z_t, t, c)$}\\{\tiny ResBlocks + Self-Attn}\\{\tiny + \emph{Cross-Attention} ($Q,K,V$)} \\{\tiny (+ Adaptateurs LoRA)}};
+    \node[box, right=0.9cm of unet, minimum width=1.4cm] (dec) {VAE $\mathcal{D}$\\{\tiny $1/s$}};
+    \node[box, right=of dec, minimum width=1.6cm] (out) {Image\\$\hat{x}$\\{\tiny $3{\times}H{\times}W$}};
+
+    % Conditionnement textuel CLIP
+    \node[condbox, below=1.15cm of diff, minimum width=2.4cm] (prompt) {Prompt texte $y$\\{\tiny (tokenisation CLIP)}};
+    \node[condbox, below=1.15cm of unet, minimum width=3.1cm] (clip) {Encodeur CLIP $\tau_\theta(y)$\\{\tiny $77 \times 768$ embeddings}};
+    \node[box, above=0.8cm of unet, minimum width=2.4cm, fill=white, draw=mutedgray] (tstep) {Pas de temps $t$\\{\tiny encodage sinusoïdal}};
+
+    % Flèches principales
+    \draw[arrow] (img) -- (enc);
+    \draw[arrow] (enc) -- node[above, font=\scriptsize]{$\times s$} (z0);
+    \draw[arrow] (z0) -- (diff);
+    \draw[arrow] (diff) -- node[above, font=\scriptsize]{$z_t$} (unet);
+    \draw[arrow] (unet) -- node[above, font=\scriptsize]{$z_0$} (dec);
+    \draw[arrow] (dec) -- (out);
+
+    % Flèche de boucle de débruitage
+    \draw[darrow] (unet.south east) -- ++(0.35,-0.35) -| node[pos=0.25, below, font=\scriptsize, color=umpteal]{Boucle itérative $t = T \rightarrow 1$ (\emph{Scheduler})} ($(unet.south west)+(-0.35,-0.35)$) -- (unet.south west);
+
+    % Flèches conditionnement
+    \draw[arrow, color=accentamber] (prompt) -- (clip);
+    \draw[arrow, color=accentamber] (clip) -- node[right, font=\scriptsize]{$K, V$} (unet);
+    \draw[arrow, color=mutedgray] (tstep) -- (unet);
+
+    % Accolade espace latent
+    \draw[decorate, decoration={brace, amplitude=6pt, mirror}, color=umpteal, thick]
+      ($(z0.south west)+(0,-1.05)$) -- ($(unet.south east)+(0,-1.05)$)
+      node[midway, below=7pt, font=\footnotesize\bfseries\color{umpteal}]{Espace latent compressé (facteur de réduction spatiale $\times 48$)};
+  \end{tikzpicture}%
+  }
+  \caption{Architecture globale d'un Modèle de Diffusion Latente (LDM) conditionné par le texte, telle qu'implémentée dans \textbf{LDM Studio} (adaptée de Rombach et al., CVPR~2022).}
+  \label{fig:ldm_architecture}
+\end{figure}
+
+\section{Processus de diffusion directe et inverse}
+
+\subsection{Diffusion directe (\emph{Forward Process})}
+
+Étant donné un calendrier de variance $\{\beta_t\}_{t=1}^{T}$ croissant avec $0 < \beta_1 < \dots < \beta_T < 1$, le processus de diffusion directe définit une chaîne markovienne qui ajoute progressivement du bruit gaussien au latent initial $z_0$ :
+\begin{equation}
+  q(z_t \mid z_{t-1}) = \mathcal{N}\!\left(z_t;\; \sqrt{1 - \beta_t}\, z_{t-1},\; \beta_t \mathbf{I}\right).
+\end{equation}
+En posant $\alpha_t = 1 - \beta_t$ et $\bar{\alpha}_t = \prod_{i=1}^{t} \alpha_i$, une propriété fondamentale de stabilité des gaussiennes permet d'échantillonner $z_t$ directement en une seule étape depuis $z_0$ :
+\begin{equation}
+  q(z_t \mid z_0) = \mathcal{N}\!\left(z_t;\; \sqrt{\bar{\alpha}_t}\, z_0,\; (1 - \bar{\alpha}_t)\mathbf{I}\right),
+\end{equation}
+soit sous forme reparamétrée, avec $\epsilon \sim \mathcal{N}(0, \mathbf{I})$ :
+\begin{equation}
+  z_t = \sqrt{\bar{\alpha}_t}\, z_0 + \sqrt{1 - \bar{\alpha}_t}\, \epsilon.
+  \label{eq:forward_closed_form}
+\end{equation}
+Lorsque $T$ est suffisamment grand ($T = 1000$ dans Stable Diffusion v1.5), $\bar{\alpha}_T \to 0$ et $z_T$ suit approximativement une distribution normale centrée réduite $\mathcal{N}(0, \mathbf{I})$.
+
+\subsection{Diffusion inverse et fonction de perte $\mathcal{L}_{\mathrm{LDM}}$}
+
+L'inférence consiste à partir d'un bruit pur $z_T \sim \mathcal{N}(0, \mathbf{I})$ et à remonter la chaîne à l'aide d'un modèle paramétrique $p_\theta(z_{t-1} \mid z_t, c)$ conditionné par la représentation textuelle $c = \tau_\theta(y)$. Sous la paramétrisation de prédiction de bruit (\emph{epsilon prediction}), un réseau U-Net $\epsilon_\theta(z_t, t, c)$ est entraîné à minimiser l'erreur quadratique moyenne (MSE) simplifiée dans l'espace latent :
+\begin{equation}
+  \mathcal{L}_{\mathrm{LDM}} = \mathbb{E}_{\mathcal{E}(x),\, y,\, \epsilon \sim \mathcal{N}(0, \mathbf{I}),\, t \sim \mathcal{U}\{1,\dots,T\}} \Big[ \left\| \epsilon - \epsilon_\theta\!\left(z_t,\, t,\, \tau_\theta(y)\right) \right\|_2^2 \Big].
+  \label{eq:ldm_loss}
+\end{equation}
+C'est exactement cette fonction objectif (calculée en \texttt{float32} pour la stabilité numérique via \texttt{F.mse\_loss}) qui est optimisée lors de notre entraînement LoRA dans \texttt{lora\_trainer.py}. Il convient de noter une conséquence directe sur l'allure de la courbe d'apprentissage : le pas de temps $t$ étant tiré uniformément à chaque micro-batch, les grands $t$ (bruit dominant) et les petits $t$ (détails fins) induisent une variance intrinsèque élevée sur la perte brute d'une étape à l'autre, ce qui justifie son suivi par moyenne mobile exponentielle (EMA).
+
+\section{Conditionnement multimodal par CLIP et \texorpdfstring{\emph{Cross-Attention}}{Cross-Attention}}
+
+Pour orienter la synthèse vers la description textuelle fournie par l'utilisateur, le prompt $y$ est d'abord découpé en jetons (\emph{tokens}) par le \texttt{CLIPTokenizer} (longueur maximale fixée à 77 jetons), puis projeté par l'encodeur figé \texttt{CLIPTextModel} $\tau_\theta(y) \in \mathbb{R}^{77 \times 768}$.
+
+Ce conditionnement est injecté à plusieurs résolutions spatiales du U-Net via des couches d'attention croisée (\emph{Cross-Attention}) :
+\begin{equation}
+  \mathrm{Attention}(Q, K, V) = \mathrm{softmax}\!\left(\frac{Q K^{\top}}{\sqrt{d_k}}\right) V,
+\end{equation}
+avec les projections linéaires apprises :
+\begin{equation}
+  Q = W_Q^{(i)} \cdot \varphi_i(z_t), \qquad K = W_K^{(i)} \cdot \tau_\theta(y), \qquad V = W_V^{(i)} \cdot \tau_\theta(y),
+\end{equation}
+où $\varphi_i(z_t) \in \mathbb{R}^{N_i \times d_\epsilon^i}$ désigne la carte de caractéristiques spatiale aplatie à la profondeur $i$ du U-Net, et $W_Q^{(i)}, W_K^{(i)}, W_V^{(i)}$ correspondent respectivement aux couches \texttt{to\_q}, \texttt{to\_k} et \texttt{to\_v} (suivies de la projection de sortie \texttt{to\_out.0}). Ce mécanisme permet à chaque région spatiale de l'image latente d'associer dynamiquement son contenu visuel aux mots pertinents du prompt (par exemple \emph{zellige}, \emph{arch}, \emph{golden hour}).
+
+\section{\texorpdfstring{\emph{Classifier-Free Guidance}}{Classifier-Free Guidance} (CFG)}
+
+L'inférence purement conditionnelle peut parfois produire des images trop génériques ou insuffisamment alignées avec le texte. Pour amplifier le contrôle sémantique sans classifieur externe, Ho et Salimans (2022) ont proposé le \emph{Classifier-Free Guidance} (CFG). À chaque pas de temps $t$, le U-Net effectue deux prédictions :
+\begin{itemize}
+  \item une prédiction \textbf{non conditionnelle} $\epsilon_\theta(z_t, t, \varnothing)$ (correspondant au \emph{negative prompt} ou à une chaîne vide) ;
+  \item une prédiction \textbf{conditionnelle} $\epsilon_\theta(z_t, t, \tau_\theta(y))$ guidée par le prompt utilisateur.
+\end{itemize}
+Le bruit effectivement soustrait est extrapolé linéairement selon l'échelle de guidage $w$ (\texttt{guidance\_scale}) :
+\begin{equation}
+  \tilde{\epsilon}_\theta(z_t, t, y) = \epsilon_\theta(z_t, t, \varnothing) + w \cdot \Big(\epsilon_\theta(z_t, t, \tau_\theta(y)) - \epsilon_\theta(z_t, t, \varnothing)\Big).
+  \label{eq:cfg}
+\end{equation}
+Le paramètre $w$ gouverne un compromis classique :
+\begin{itemize}
+  \item $w = 1$ correspond à l'échantillonnage conditionnel standard ;
+  \item $w \in [2{,}0;\, 4{,}0]$ privilégie la diversité et la douceur naturelle au détriment du respect strict des détails textuels ;
+  \item $w \in [7{,}0;\, 8{,}5]$ (valeur par défaut $7{,}5$ dans \textbf{LDM Studio}) constitue le régime équilibré usuel ;
+  \item $w \ge 12{,}0$ renforce fortement l'adhérence au prompt mais expose l'image à une sur-saturation chromatique, à un contraste excessif et à des artefacts de bordure.
+\end{itemize}
+
+\section{Algorithmes d'échantillonnage (\texorpdfstring{\emph{Schedulers}}{Schedulers})}
+
+La résolution efficace du processus inverse sur $N \ll T$ étapes (typiquement 20 à 35 pas au lieu de 1000) repose sur des schémas numériques de discrétisation de l'équation différentielle ordinaire de flux de probabilité (\emph{Probability Flow ODE}). Notre moteur implémente quatre \emph{schedulers} majeurs issus de la bibliothèque \texttt{diffusers}, comparés théoriquement dans le tableau~\ref{tab:schedulers_theory}.
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Synthèse comparative théorique des quatre \emph{schedulers} intégrés dans \textbf{LDM Studio}.}
+  \label{tab:schedulers_theory}
+  \begin{tabularx}{\textwidth}{@{} >{\bfseries\color{umpnavy}}p{2.3cm} p{3.9cm} p{1.9cm} p{1.6cm} X @{}}
+    \toprule
+    \textbf{Scheduler} & \textbf{Classe Diffusers} & \textbf{Nature} & \textbf{Étapes} & \textbf{Principe mathématique} \\
+    \midrule
+    DDIM \cite{song2021ddim} & {\footnotesize\path{DDIMScheduler}} & Déterm. (non-markov.) & 30 & Référence de l'article LDM ; sauts temporels déterministes préservant la reproductibilité. \\
+    Euler \cite{karras2022edm} & {\footnotesize\path{EulerDiscreteScheduler}} & Intégrateur ODE ordre 1 & 30 & Discrétisation d'Euler directe de l'ODE de diffusion ; trajectoires rapides et nettes. \\
+    DPM-Solver++ \cite{lu2022dpmsolver} & {\footnotesize\path{DPMSolverMultistepScheduler}} & Solveur ODE 2M (ordre 2) & 25 & Solveur exponentiel multi-étapes (\texttt{dpmsolver++}) exploitant la structure semi-linéaire ; convergence rapide. \\
+    PNDM \cite{liu2022pndm} & {\footnotesize\path{PNDMScheduler}} & Pseudo-numérique & 35 & Combinaison Runge-Kutta / méthode linéaire multi-étapes ; échantillonneur historique de SD v1.x. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Adaptation efficace de domaine par LoRA}
+
+Afin de spécialiser un modèle de diffusion latente pré-entraîné sur un domaine visuel restreint (ici les mosaïques géométriques du zellige marocain) sans modifier les 860 millions de paramètres du U-Net ni provoquer d'oubli catastrophique, nous recourons à la méthode \textbf{LoRA} (\emph{Low-Rank Adaptation}, Hu et al., ICLR~2022).
+
+L'hypothèse centrale de LoRA postule que la mise à jour des poids $\Delta W \in \mathbb{R}^{d_{\mathrm{out}} \times d_{\mathrm{in}}}$ lors de l'adaptation à une tâche cible possède un \emph{rang intrinsèque faible}. Au lieu d'optimiser directement $\Delta W$, on gèle la matrice pré-entraînée $W_0$ et on factorise la perturbation sous la forme d'un produit de deux petites matrices entraînables $A \in \mathbb{R}^{r \times d_{\mathrm{in}}}$ et $B \in \mathbb{R}^{d_{\mathrm{out}} \times r}$, avec $r \ll \min(d_{\mathrm{in}}, d_{\mathrm{out}})$ :
+\begin{equation}
+  h = W_0 x + \Delta W x = W_0 x + \gamma \cdot \frac{\alpha}{r} B A x,
+  \label{eq:lora}
+\end{equation}
+où :
+\begin{itemize}
+  \item $r$ est le rang de décomposition ($r = 8$ dans notre configuration \texttt{zellige\_m2i\_r8}) ;
+  \item $\alpha$ est le facteur d'échelle constant ($\alpha = 16$, soit un ratio $\alpha/r = 2$) ;
+  \item $\gamma \in [0, 1]$ est le poids dynamique \texttt{lora\_scale} ajustable à l'inférence sans ré-entraînement (permettant d'interpoler continûment entre le modèle de base et le modèle spécialisé).
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \resizebox{0.82\textwidth}{!}{%
+  \begin{tikzpicture}[
+    node distance=0.8cm and 1.1cm,
+    box/.style={draw=umpnavy, rounded corners=3pt, fill=softbg, thick, align=center, font=\small},
+    frozen/.style={draw=mutedgray, rounded corners=3pt, fill=gray!10, thick, minimum width=2.8cm, minimum height=1.25cm, align=center, font=\small},
+    train/.style={draw=umpteal, rounded corners=3pt, fill=softteal, very thick, minimum width=1.9cm, minimum height=0.85cm, align=center, font=\small},
+    op/.style={circle, draw=umpnavy, fill=white, thick, inner sep=2pt, font=\small\bfseries},
+    arrow/.style={-{Stealth[length=2.3mm]}, thick, color=umpnavy}
+  ]
+    \node[box, minimum width=1.4cm, minimum height=0.85cm] (x) {$x$};
+    \node[frozen, right=1.4cm of x, yshift=0.95cm] (w0) {\textbf{Poids gelés $W_0$}\\{\tiny \texttt{to\_q, to\_k, to\_v, to\_out.0}}};
+    \node[train, right=1.0cm of x, yshift=-0.95cm] (A) {$A \in \mathbb{R}^{r \times d_{\mathrm{in}}}$\\{\tiny init. gaussienne}};
+    \node[train, right=0.85cm of A] (B) {$B \in \mathbb{R}^{d_{\mathrm{out}} \times r}$\\{\tiny init. zéros}};
+    \node[op, right=2.0cm of w0, yshift=-0.95cm] (plus) {$+$};
+    \node[box, right=0.9cm of plus, minimum width=1.4cm, minimum height=0.85cm] (h) {$h$};
+
+    \draw[arrow] (x) |- (w0);
+    \draw[arrow, color=umpteal] (x) |- (A);
+    \draw[arrow, color=umpteal] (A) -- node[above, font=\scriptsize]{rang $r$} (B);
+    \draw[arrow] (w0) -| (plus);
+    \draw[arrow, color=umpteal] (B) -| node[pos=0.35, below, font=\scriptsize, color=umpteal]{$\times\,\gamma\frac{\alpha}{r}$} (plus);
+    \draw[arrow] (plus) -- (h);
+  \end{tikzpicture}%
+  }
+  \caption{Schéma d'injection d'un adaptateur LoRA en parallèle d'une projection linéaire gelée $W_0$ dans les couches d'attention du U-Net. À l'initialisation, $B = 0$ garantit $\Delta W = 0$ et préserve intégralement le comportement du modèle de base.}
+  \label{fig:lora_diagram}
+\end{figure}
+
+L'avantage opérationnel est majeur : dans notre implémentation ciblant uniquement les projections d'attention (\texttt{to\_q}, \texttt{to\_k}, \texttt{to\_v}, \texttt{to\_out.0}), seuls \textbf{\num{1594368} paramètres} sont entraînés (soit environ \textbf{0,19~\%} des ~860~M de paramètres du U-Net), générant un fichier \texttt{pytorch\_lora\_weights.safetensors} de seulement \textbf{6,41~Mo}. L'encodeur CLIP et le VAE restent intégralement figés durant tout le fine-tuning.

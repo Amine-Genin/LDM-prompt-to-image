@@ -1,0 +1,15 @@
+\babel@toc {french}{}\relax 
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {2.1}{\ignorespaces Synthèse comparative théorique des quatre \emph {schedulers} intégrés dans \textbf {LDM Studio}.}}{5}{table.caption.7}%
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {3.1}{\ignorespaces Pile technologique complète du projet \textbf {LDM Studio}.}}{7}{table.caption.9}%
+\contentsline {table}{\numberline {3.2}{\ignorespaces Inventaire des endpoints REST de l'API \textbf {LDM Studio}.}}{9}{table.caption.11}%
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {4.1}{\ignorespaces Plan d'expériences automatisé implémenté dans \texttt {backend/app/experiments.py}.}}{12}{table.caption.13}%
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {5.1}{\ignorespaces Configuration matérielle et logicielle enregistrée lors de l'entraînement et des inférences.}}{14}{table.caption.15}%
+\contentsline {table}{\numberline {5.2}{\ignorespaces Hyperparamètres et métriques globales de l'entraînement LoRA \texttt {zellige\_m2i\_r8}.}}{16}{table.caption.18}%
+\contentsline {table}{\numberline {5.3}{\ignorespaces Statistiques descriptives de la perte MSE par phase d'entraînement (\texttt {training\_loss.json}).}}{17}{table.caption.20}%
+\contentsline {table}{\numberline {5.4}{\ignorespaces Métriques mesurées sur la paire Avant / Après LoRA (\texttt {lora\_cmp\_20261224\_192832\_1d679a}).}}{18}{table.caption.23}%
+\addvspace {10\p@ }
