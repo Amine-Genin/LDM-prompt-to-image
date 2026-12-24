@@ -1,0 +1,28 @@
+# Secrets and local environment settings
+.env
+.env.*
+!.env.example
+**/.venv/
+**/venv/
+.vscode/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node.js / Vite
+node_modules/
+dist/
+
+# Generated model weights, metrics, and images
+backend/outputs/*
+!backend/outputs/.gitkeep
+
+# Logs and operating-system files
+*.log
+.DS_Store
+Thumbs.db
